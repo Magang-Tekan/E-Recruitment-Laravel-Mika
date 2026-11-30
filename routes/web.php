@@ -162,6 +162,7 @@ Route::middleware(['auth', 'verified', RoleMiddleware::class.':admin'])
         Route::view('applicants', 'livewire.admin.applicants.index')->name('application');
         Route::put('applicants/{id}', [JobApplicationController::class, 'update'])->name('application.update');
         Route::put('applicants/{id}/extend-test-deadline', [JobApplicationController::class, 'extendTestDeadline'])->name('application.extend_test_deadline');
+        Route::put('applicants/{id}/review-test-reopen', [JobApplicationController::class, 'reviewTestReopen'])->name('application.review_test_reopen');
         Route::delete('applicants/{id}', [JobApplicationController::class, 'destroy'])->name('application.destroy');
         Route::post('applicants/{id}/promote', [PromoteToEmployeeController::class, 'promote'])->name('application.promote');
         Route::get('applicants/{id}/profile-pdf', [CandidateProfilePdfController::class, 'downloadApplicantPdf'])->name('application.profile_pdf');

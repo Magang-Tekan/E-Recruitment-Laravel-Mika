@@ -18,6 +18,10 @@ class Riwayat extends Component
     public $withdrawId = null;
     public $withdrawJobTitle = '';
     public $withdrawReason = '';
+    public $showReopenModal = false;
+    public $reopenApplicationId = null;
+    public $reopenJobTitle = '';
+    public $reopenReason = '';
 
     #[On('application-updated')]
     public function refreshList()
@@ -94,6 +98,85 @@ class Riwayat extends Component
         $this->closeWithdrawModal();
     }
 
+    public function openReopenModal($id)
+    {
+        $user = Auth::user();
+        if (! $user || ! $user->applicantProfile) {
+            return;
+        }
+
+        $application = JobApplication::with(['job.tests', 'testAttempts'])
+            ->where('profile_id', $user->applicantProfile->id)
+            ->find($id);
+
+        if (! $application || ! $application->canRequestTestReopen()) {
+            session()->flash('error', __('Pengajuan tes ulang tidak tersedia untuk lamaran ini.'));
+            return;
+        }
+
+        $this->reopenApplicationId = $application->id;
+        $this->reopenJobTitle = $application->job?->title ?? '';
+        $this->reopenReason = '';
+        $this->resetValidation('reopenReason');
+        $this->showReopenModal = true;
+    }
+
+    public function closeReopenModal()
+    {
+        $this->showReopenModal = false;
+        $this->reopenApplicationId = null;
+        $this->reopenJobTitle = '';
+        $this->reopenReason = '';
+        $this->resetValidation('reopenReason');
+    }
+
+    public function submitTestReopen()
+    {
+        $user = Auth::user();
+        if (! $user || ! $user->applicantProfile) {
+            return;
+        }
+
+        $this->validate([
+            'reopenReason' => 'required|string|min:10|max:500',
+        ], [
+            'reopenReason.required' => __('Mohon tuliskan alasan pengajuan tes ulang.'),
+            'reopenReason.min'      => __('Alasan minimal 10 karakter agar HR/Admin dapat meninjau dengan jelas.'),
+            'reopenReason.max'      => __('Alasan maksimal 500 karakter.'),
+        ]);
+
+        $application = JobApplication::with(['job.tests', 'testAttempts'])
+            ->where('profile_id', $user->applicantProfile->id)
+            ->find($this->reopenApplicationId);
+
+        if (! $application || ! $application->canRequestTestReopen()) {
+            session()->flash('error', __('Batas pengajuan tes ulang sudah tidak berlaku atau sudah pernah diajukan.'));
+            $this->closeReopenModal();
+            return;
+        }
+
+        $reason = trim($this->reopenReason);
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($application, $user, $reason) {
+            $application->update([
+                'test_reopen_status'       => 'pending',
+                'test_reopen_reason'       => $reason,
+                'test_reopen_requested_at' => now(),
+            ]);
+
+            \App\Models\ApplicationStatusHistory::create([
+                'job_applications_id' => $application->id,
+                'status'              => $application->status,
+                'notes'               => 'Pelamar mengajukan pembukaan ulang tes online. Alasan: ' . $reason,
+                'changed_by'          => $user->id,
+                'changed_at'          => now(),
+            ]);
+        });
+
+        session()->flash('reopen_success', __('Pengajuan tes ulang untuk posisi :title berhasil dikirim dan menunggu persetujuan HR/Admin.', ['title' => $application->job?->title ?? '']));
+        $this->closeReopenModal();
+    }
+
     public function openDetail($id)
     {
         $user = Auth::user();
@@ -137,6 +220,8 @@ class Riwayat extends Component
         $selectedApplication = null;
 
         if ($applicantProfile) {
+            JobApplication::syncExpiredTestFailures(profileId: $applicantProfile->id);
+
             $baseQuery = JobApplication::where('profile_id', $applicantProfile->id);
 
             $stats['total'] = (clone $baseQuery)->count();

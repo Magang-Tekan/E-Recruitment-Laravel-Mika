@@ -13,8 +13,12 @@
 
     $statusDetails = match($status) {
         'Reviewed' => [
-            'title' => 'Lolos Seleksi Berkas & Undangan Ujian Online',
-            'desc'  => 'Berdasarkan hasil penelaahan kualifikasi terhadap berkas lamaran yang Anda ajukan, berkas Anda resmi dinyatakan Lolos Seleksi Berkas. Anda kami undang untuk melanjutkan ke tahapan Ujian Seleksi Online.'
+            'title' => ($application->test_reopen_status ?? 'none') === 'approved'
+                ? 'Pengajuan Tes Ulang Disetujui & Undangan Ujian Online'
+                : 'Lolos Seleksi Berkas & Undangan Ujian Online',
+            'desc'  => (($application->test_reopen_status ?? 'none') === 'approved'
+                ? 'Pengajuan pembukaan ulang tes online Anda telah disetujui oleh HR/Admin. Anda kini dapat kembali melanjutkan tahapan Ujian Seleksi Online.'
+                : 'Berdasarkan hasil penelaahan kualifikasi terhadap berkas lamaran yang Anda ajukan, berkas Anda resmi dinyatakan Lolos Seleksi Berkas. Anda kami undang untuk melanjutkan ke tahapan Ujian Seleksi Online.')
                 . ($testDeadlineText
                     ? "\n\nMohon segera mengerjakan ujian online dalam waktu {$effectiveDeadlineDays} hari kerja ({$effectiveDeadlineDays} x 24 jam kerja) agar proses seleksi Anda dapat lebih cepat kami tinjau. Batas akhir akses pengerjaan ujian adalah: {$testDeadlineText} (tetap dapat dikerjakan 24 jam termasuk akhir pekan sebelum batas waktu tersebut)."
                     : ''),
@@ -36,9 +40,17 @@
             'url'   => route('profile', ['tab' => 'riwayat']),
         ],
         'Rejected' => [
-            'title' => 'Informasi Perkembangan Seleksi Lamaran',
-            'desc'  => 'Setelah melalui proses pertimbangan yang mendalam terhadap seluruh berkas kandidat yang masuk, saat ini kualifikasi Anda belum sesuai dengan kebutuhan posisi ini. Kami mengapresiasi waktu dan minat yang telah Anda berikan, serta tetap menyimpan profil Anda untuk peluang di masa mendatang.',
-            'url'   => route('jobs.index'),
+            'title' => $application->test_expired_failed_at !== null
+                ? (($application->test_reopen_status ?? 'none') === 'rejected'
+                    ? 'Pengajuan Tes Ulang Ditolak'
+                    : 'Batas Waktu Tes Online Telah Berakhir')
+                : 'Informasi Perkembangan Seleksi Lamaran',
+            'desc'  => $application->test_expired_failed_at !== null
+                ? (($application->test_reopen_status ?? 'none') === 'rejected'
+                    ? 'Pengajuan pembukaan ulang tes online Anda untuk posisi ini belum dapat disetujui oleh tim HR/Admin. Status lamaran dinyatakan final.'
+                    : 'Lamaran Anda dinyatakan gugur otomatis karena pengerjaan tes online tidak diselesaikan hingga batas waktu yang ditentukan' . ($testDeadlineText ? " ({$testDeadlineText})" : '') . '. Apabila Anda mengalami kendala yang wajar, Anda dapat mengajukan permintaan pembukaan ulang tes (maksimal 1 kali) melalui menu Riwayat Lamaran untuk ditinjau HR/Admin.')
+                : 'Setelah melalui proses pertimbangan yang mendalam terhadap seluruh berkas kandidat yang masuk, saat ini kualifikasi Anda belum sesuai dengan kebutuhan posisi ini. Kami mengapresiasi waktu dan minat yang telah Anda berikan, serta tetap menyimpan profil Anda untuk peluang di masa mendatang.',
+            'url'   => $application->test_expired_failed_at !== null ? route('profile', ['tab' => 'riwayat']) : route('jobs.index'),
         ],
         default => [
             'title' => 'Pembaruan Perkembangan Lamaran Pekerjaan',

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin;
 
+use Livewire\Attributes\Renderless;
 use Livewire\Component;
 use Livewire\WithPagination;
 use App\Models\TestAttempt;
@@ -88,18 +89,68 @@ class EmployeeTestEvaluationTable extends Component
         $this->resetPage();
     }
 
+    /**
+     * Muat detail satu sesi asesmen karyawan beserta jawaban dan analisis aspek hanya saat modal dibuka.
+     */
+    #[Renderless]
+    public function getAttemptDetailPayload(int $attemptId): array
+    {
+        $user = auth()->user();
+        $isAdmin = $user && ($user->role_id == 1 || in_array(strtolower($user->role?->name ?? ''), ['admin', 'superadmin']));
+        abort_unless($isAdmin, 403);
+
+        $attempt = TestAttempt::with([
+            'user:id,name',
+            'user.employeeProfile:id,user_id,full_name,department_id',
+            'user.employeeProfile.department:id,name',
+            'test:id,title,passing_score,category_id',
+            'answers.question.options',
+            'answers.question.subCategory',
+            'answers.option',
+            'answers.reviewer',
+            'discTestResult.discProfile',
+            'papiTestResult',
+        ])
+            ->where('attempt_type', 'employee')
+            ->findOrFail($attemptId);
+
+        $attempt->aspect_evaluation = AspectEvaluationService::calculateAspects($attempt);
+
+        return $attempt->toArray();
+    }
+
+    private function applyLike($query, string $column, string $term): void
+    {
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            $query->where($column, 'ILIKE', '%' . $term . '%');
+        } else {
+            $query->whereRaw("LOWER({$column}) LIKE ?", ['%' . strtolower($term) . '%']);
+        }
+    }
+
+    private function applyOrLike($query, string $column, string $term): void
+    {
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            $query->orWhere($column, 'ILIKE', '%' . $term . '%');
+        } else {
+            $query->orWhereRaw("LOWER({$column}) LIKE ?", ['%' . strtolower($term) . '%']);
+        }
+    }
+
     public function render()
     {
-        $companies = Company::orderBy('name', 'asc')->get();
+        $companies = Company::select('id', 'name')->orderBy('name', 'asc')->get();
 
-        $departments = Department::with('company')
+        $departments = Department::select('id', 'name', 'company_id')
+            ->with('company:id,name')
             ->when($this->companyId, function ($q) {
                 $q->where('company_id', $this->companyId);
             })
             ->orderBy('name', 'asc')
             ->get();
 
-        $tests = Test::where('test_type', 'employee')
+        $tests = Test::select('id', 'title')
+            ->where('test_type', 'employee')
             ->when($this->companyId, function ($query) {
                 $query->where(function ($q) {
                     $q->whereHas('departments', function ($d) {
@@ -112,39 +163,56 @@ class EmployeeTestEvaluationTable extends Component
             ->orderBy('title', 'asc')
             ->get();
 
-        $query = TestAttempt::with([
-            'user.employeeProfile.company',
-            'user.employeeProfile.department.company',
-            'user.employeeProfile.position',
-            'test.category',
-            'test.department',
-            'answers.question.options',
-            'answers.question.subCategory',
-            'answers.option',
-            'answers.reviewer',
-            'discTestResult.discProfile',
-            'papiTestResult',
-        ])
-        ->where('attempt_type', 'employee');
+        $attemptColumns = [
+            'test_attempts.id',
+            'test_attempts.test_id',
+            'test_attempts.user_id',
+            'test_attempts.started_at',
+            'test_attempts.finished_at',
+            'test_attempts.duration',
+            'test_attempts.objective_score',
+            'test_attempts.essay_score',
+            'test_attempts.total_score',
+            'test_attempts.status',
+            'test_attempts.attempt_type',
+        ];
 
-        // Search Filter
-        if (!empty($this->search)) {
-            $search = strtolower(trim($this->search));
-            $query->where(function ($q) use ($search) {
-                $q->whereHas('user', function ($uq) use ($search) {
-                    $uq->whereRaw('LOWER(name) LIKE ?', ['%' . $search . '%'])
-                      ->orWhereRaw('LOWER(email) LIKE ?', ['%' . $search . '%'])
-                      ->orWhereRaw('LOWER(nik) LIKE ?', ['%' . $search . '%']);
+        $query = TestAttempt::select($attemptColumns)->with([
+            'user:id,name,email,nik,avatar',
+            'user.employeeProfile:id,user_id,nik,full_name,photo,employee_type,position_title,company_id,department_id,position_id',
+            'user.employeeProfile.company:id,name',
+            'user.employeeProfile.department:id,name,company_id',
+            'user.employeeProfile.department.company:id,name',
+            'user.employeeProfile.position:id,name',
+            'test:id,title,category_id,department_id,passing_score',
+            'test.category:id,name',
+            'test.department:id,name,company_id',
+            'discTestResult:id,test_attempt_id,disc_profiles_id',
+            'discTestResult.discProfile:id,pattern_code,title',
+            'papiTestResult:id,test_attempt_id,is_valid',
+        ])
+        ->where('test_attempts.attempt_type', 'employee');
+
+        // Search Filter (ILIKE pada PostgreSQL + satu subquery users untuk nama/email/NIK/profil)
+        $searchTerm = trim((string) $this->search);
+        if ($searchTerm !== '') {
+            $query->where(function ($q) use ($searchTerm) {
+                $q->whereHas('user', function ($uq) use ($searchTerm) {
+                    $uq->where(function ($uSub) use ($searchTerm) {
+                        $this->applyLike($uSub, 'name', $searchTerm);
+                        $this->applyOrLike($uSub, 'email', $searchTerm);
+                        $this->applyOrLike($uSub, 'nik', $searchTerm);
+                    })->orWhereHas('employeeProfile', function ($ep) use ($searchTerm) {
+                        $this->applyLike($ep, 'full_name', $searchTerm);
+                        $this->applyOrLike($ep, 'position_title', $searchTerm);
+                        $this->applyOrLike($ep, 'nik', $searchTerm);
+                        $ep->orWhereHas('position', function ($pq) use ($searchTerm) {
+                            $this->applyLike($pq, 'name', $searchTerm);
+                        });
+                    });
                 })
-                ->orWhereHas('user.employeeProfile', function ($ep) use ($search) {
-                    $ep->whereRaw('LOWER(full_name) LIKE ?', ['%' . $search . '%'])
-                       ->orWhereRaw('LOWER(position_title) LIKE ?', ['%' . $search . '%'])
-                       ->orWhereHas('position', function ($pq) use ($search) {
-                           $pq->whereRaw('LOWER(name) LIKE ?', ['%' . $search . '%']);
-                       });
-                })
-                ->orWhereHas('test', function ($t) use ($search) {
-                    $t->whereRaw('LOWER(title) LIKE ?', ['%' . $search . '%']);
+                ->orWhereHas('test', function ($t) use ($searchTerm) {
+                    $this->applyLike($t, 'title', $searchTerm);
                 });
             });
         }
@@ -189,46 +257,41 @@ class EmployeeTestEvaluationTable extends Component
 
         // Filter Paket Asesmen
         if (!empty($this->testId)) {
-            $query->where('test_id', $this->testId);
+            $query->where('test_attempts.test_id', $this->testId);
         }
 
         // Filter Status
         if (!empty($this->status)) {
             if ($this->status === 'needs_grading') {
-                $query->whereHas('answers.question', function ($q) {
-                    $q->where('question_type', 'essay');
-                })->whereHas('answers', function ($a) {
-                    $a->whereNull('reviewed_by');
+                $query->whereHas('answers', function ($a) {
+                    $a->whereNull('reviewed_by')
+                      ->whereHas('question', fn ($q) => $q->where('question_type', 'essay'));
                 });
             } elseif ($this->status === 'disc') {
                 $query->where(function ($q) {
                     $q->whereHas('discTestResult')
                       ->orWhereHas('test', function ($t) {
-                          $t->whereRaw('LOWER(title) LIKE ?', ['%disc%']);
+                          $this->applyLike($t, 'title', 'disc');
                       });
                 });
             } else {
-                $query->where('status', $this->status);
+                $query->where('test_attempts.status', $this->status);
             }
         }
 
         // Sorting
         if ($this->sortField === 'employee') {
-            $query->join('users', 'test_attempts.user_id', '=', 'users.id')
-                  ->orderBy('users.name', $this->sortDirection)
-                  ->select('test_attempts.*');
+            $query->leftJoin('users', 'test_attempts.user_id', '=', 'users.id')
+                  ->orderBy('users.name', $this->sortDirection);
         } elseif ($this->sortField === 'score') {
-            $query->orderBy('total_score', $this->sortDirection);
+            $query->orderBy('test_attempts.total_score', $this->sortDirection);
         } elseif ($this->sortField === 'started_at') {
-            $query->orderBy('started_at', $this->sortDirection);
+            $query->orderBy('test_attempts.started_at', $this->sortDirection);
         } else {
-            $query->orderBy('id', $this->sortDirection);
+            $query->orderBy('test_attempts.id', $this->sortDirection);
         }
 
         $attempts = $query->paginate($this->perPage);
-
-        // Hitung Nilai per Aspek sekali untuk seluruh baris halaman ini (satu query soal).
-        AspectEvaluationService::attachToAttempts($attempts->getCollection());
 
         return view('livewire.admin.employee-test-evaluation.table', [
             'attempts' => $attempts,

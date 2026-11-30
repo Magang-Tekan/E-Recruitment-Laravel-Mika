@@ -146,7 +146,8 @@
 
     <!-- Table Section -->
     <div class="bg-white dark:bg-[#0D1527] border border-gray-200 dark:border-[#1D2E54] overflow-hidden shadow-xs rounded-2xl">
-        <div class="overflow-x-auto">
+        <div class="relative overflow-x-auto">
+            <x-table-loading-overlay target="search, toggleActive, perPage, previousPage, nextPage, gotoPage" />
             <table class="w-full text-left border-collapse text-xs">
                 <thead>
                     <tr class="border-b border-gray-200 dark:border-[#1D2E54] bg-gray-50/75 dark:bg-[#14203A] text-gray-500 dark:text-slate-400 uppercase font-semibold text-[11px] tracking-wider">
@@ -155,7 +156,7 @@
                         <th class="px-5 py-3.5">Informasi Acara & Deskripsi</th>
                         <th class="px-5 py-3.5 w-36">Badge Box</th>
                         <th class="px-5 py-3.5 w-24 text-center">Status</th>
-                        <th class="px-5 py-3.5 w-24 text-right">Aksi</th>
+                        <th class="px-5 py-3.5 w-24 text-center">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-[#1D2E54]/60 text-gray-700 dark:text-slate-200">
@@ -304,6 +305,9 @@
                         <option value="10">10</option>
                         <option value="25">25</option>
                         <option value="50">50</option>
+                        <option value="100">100</option>
+                        <option value="250">250</option>
+                        <option value="500">500</option>
                     </select>
                     <span class="text-xs text-gray-500 dark:text-slate-400">data per halaman</span>
                 </div>

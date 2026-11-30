@@ -16,6 +16,13 @@ class JobApplication extends Model
         'notes',
         'test_deadline_at',
         'test_deadline_extended_count',
+        'test_expired_failed_at',
+        'test_reopen_status',
+        'test_reopen_reason',
+        'test_reopen_requested_at',
+        'test_reopen_reviewed_at',
+        'test_reopen_reviewed_by',
+        'test_reopen_admin_note',
         'recruiter_approval',
         'recruiter_notes',
         'recruiter_approved_at',
@@ -46,6 +53,9 @@ class JobApplication extends Model
         'applied_at'                      => 'datetime',
         'test_deadline_at'                => 'datetime',
         'test_deadline_extended_count'    => 'integer',
+        'test_expired_failed_at'          => 'datetime',
+        'test_reopen_requested_at'        => 'datetime',
+        'test_reopen_reviewed_at'         => 'datetime',
         'recruiter_approved_at'           => 'datetime',
         'admin_approved_at'               => 'datetime',
         'test_recruiter_approved_at'      => 'datetime',
@@ -159,6 +169,11 @@ class JobApplication extends Model
         return $this->hasMany(TestAttempt::class, 'job_application_id');
     }
 
+    public function reopenReviewer()
+    {
+        return $this->belongsTo(User::class, 'test_reopen_reviewed_by');
+    }
+
     /**
      * Ambil default batas waktu tes global (hari kerja) dari tabel settings.
      */
@@ -206,6 +221,177 @@ class JobApplication extends Model
     public function isTestExpired(): bool
     {
         return $this->test_deadline_at !== null && now()->gt($this->test_deadline_at);
+    }
+
+    public function hasActiveInProgressAttempt(): bool
+    {
+        return $this->testAttempts->contains(function (TestAttempt $attempt) {
+            if ($attempt->status !== 'in_progress' || ! $attempt->started_at) {
+                return false;
+            }
+
+            $durationMinutes = (int) ($attempt->duration_minutes ?: ($attempt->test?->duration_minutes ?: 60));
+
+            return \Carbon\Carbon::parse($attempt->started_at)->addMinutes($durationMinutes)->isFuture();
+        });
+    }
+
+    public function isExpiredFailed(): bool
+    {
+        return $this->test_expired_failed_at !== null
+            && strtolower(trim((string) $this->status)) === 'rejected';
+    }
+
+    /**
+     * Cek apakah batas waktu tes online pada lamaran ini dapat diperpanjang Admin.
+     */
+    public function canExtendTestDeadline(): bool
+    {
+        if (! $this->job || ! $this->job->tests || $this->job->tests->isEmpty()) {
+            return false;
+        }
+
+        if ($this->hasCompletedAllTests()) {
+            return false;
+        }
+
+        return $this->isExpiredFailed()
+            || strtolower(trim((string) ($this->status ?? ''))) === 'reviewed';
+    }
+
+    /**
+     * Payload ringkas untuk modal perpanjangan batas waktu tes online.
+     */
+    public function extendTestDeadlinePayload(): array
+    {
+        return [
+            'id'                => $this->id,
+            'applicant_name'    => $this->applicantProfile?->full_name ?? 'Pelamar',
+            'job_title'         => $this->job?->title ?? 'Lowongan',
+            'current_deadline'  => $this->test_deadline_at
+                ? $this->test_deadline_at->copy()->timezone('Asia/Jakarta')->translatedFormat('l, d F Y • H:i') . ' WIB'
+                : 'Belum diatur',
+            'is_expired_failed' => $this->isExpiredFailed(),
+        ];
+    }
+
+    public function canRequestTestReopen(int $maxRequestDays = 7): bool
+    {
+        if (! $this->isExpiredFailed()) {
+            return false;
+        }
+
+        if (($this->test_reopen_status ?? 'none') !== 'none') {
+            return false;
+        }
+
+        if ($this->hasCompletedAllTests()) {
+            return false;
+        }
+
+        if ($this->job && strtolower(trim((string) $this->job->status)) === 'closed') {
+            return false;
+        }
+
+        return now()->lte($this->test_expired_failed_at->copy()->addDays(max(1, $maxRequestDays)));
+    }
+
+    /**
+     * Proses otomatis lamaran Reviewed yang sudah melewati tenggat tes online.
+     *
+     * @return \Illuminate\Support\Collection<int, self>
+     */
+    public static function syncExpiredTestFailures(?int $profileId = null, bool $dryRun = false, bool $sendEmail = true): \Illuminate\Support\Collection
+    {
+        $now = now();
+
+        $query = static::with(['job.company', 'job.department', 'job.tests', 'testAttempts.test', 'applicantProfile.user'])
+            ->whereRaw("LOWER(TRIM(COALESCE(status, ''))) = 'reviewed'")
+            ->whereNotNull('test_deadline_at')
+            ->where('test_deadline_at', '<', $now)
+            ->whereHas('job.tests');
+
+        if ($profileId !== null) {
+            $query->where('profile_id', $profileId);
+        }
+
+        $toFail = $query->get()->filter(function (self $application) {
+            return ! $application->hasCompletedAllTests() && ! $application->hasActiveInProgressAttempt();
+        })->values();
+
+        if ($dryRun || $toFail->isEmpty()) {
+            return $toFail;
+        }
+
+        $fallbackAdminId = User::where('role_id', 1)->value('id');
+        $processed = collect();
+
+        foreach ($toFail as $app) {
+            $updated = false;
+            $deadlineWib = $app->test_deadline_at->copy()->timezone('Asia/Jakarta')->translatedFormat('l, d F Y • H:i') . ' WIB';
+            $note = "Lamaran dinyatakan gugur otomatis karena melewati batas waktu pengerjaan tes online ({$deadlineWib}).";
+
+            \Illuminate\Support\Facades\DB::transaction(function () use ($app, $now, $note, $fallbackAdminId, &$updated) {
+                $locked = static::with('applicantProfile')
+                    ->where('id', $app->id)
+                    ->whereRaw("LOWER(TRIM(COALESCE(status, ''))) = 'reviewed'")
+                    ->whereNotNull('test_deadline_at')
+                    ->where('test_deadline_at', '<', $now)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $locked) {
+                    return;
+                }
+
+                $preservedReopenStatus = in_array($locked->test_reopen_status, ['pending', 'approved', 'rejected'], true)
+                    ? $locked->test_reopen_status
+                    : 'none';
+
+                $locked->update([
+                    'status'                 => 'Rejected',
+                    'test_expired_failed_at' => $now,
+                    'test_reopen_status'     => $preservedReopenStatus,
+                    'notes'                  => $note,
+                ]);
+
+                $actorId = $locked->admin_id ?: ($fallbackAdminId ?: $locked->applicantProfile?->user_id);
+                if ($actorId) {
+                    ApplicationStatusHistory::create([
+                        'job_applications_id' => $locked->id,
+                        'status'              => 'Rejected',
+                        'notes'               => "[Auto-Fail Batas Tes] {$note}",
+                        'changed_by'          => $actorId,
+                        'changed_at'          => $now,
+                    ]);
+                }
+
+                $updated = true;
+            });
+
+            if (! $updated) {
+                continue;
+            }
+
+            $freshApp = $app->fresh(['job.company', 'job.department', 'applicantProfile.user']);
+            $processed->push($freshApp);
+
+            $applicantEmail = $freshApp?->applicantProfile?->user?->email;
+            if ($sendEmail && $applicantEmail) {
+                try {
+                    \Illuminate\Support\Facades\Mail::to($applicantEmail)->send(
+                        new \App\Mail\ApplicationStatusUpdatedMail($freshApp, 'Rejected', $note)
+                    );
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::error('Gagal mengirim email pemberitahuan batas tes habis: ' . $e->getMessage(), [
+                        'application_id' => $app->id,
+                        'recipient'      => $applicantEmail,
+                    ]);
+                }
+            }
+        }
+
+        return $processed;
     }
 
     public function hasCompletedAllTests(): bool

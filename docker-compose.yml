@@ -79,6 +79,27 @@ services:
     networks:
       - erecruitment-network
 
+  scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: app
+      args:
+        APP_REVISION: ${APP_REVISION:-unknown}
+    restart: unless-stopped
+    command: php artisan schedule:work
+    env_file:
+      - .env.docker
+    volumes:
+      - app_storage:/var/www/storage/app
+    depends_on:
+      db:
+        condition: service_healthy
+      app:
+        condition: service_started
+    networks:
+      - erecruitment-network
+
 networks:
   erecruitment-network:
     driver: bridge

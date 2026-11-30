@@ -450,6 +450,7 @@
 
     <!-- Card 2: Data Table Section Card -->
     <div class="relative bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+        <x-table-loading-overlay target="statusFilter, search, companyFilter, jobFilter, interviewerFilter, timeFilter, typeFilter, resetFilters, sortBy, perPage, previousPage, nextPage, gotoPage" />
 
         <!-- Desktop & tablet landscape: tabel penuh -->
         <div class="hidden lg:block overflow-x-auto">
@@ -468,7 +469,7 @@
                         <th class="py-3.5 px-4">Metode & Lokasi</th>
                         <th class="py-3.5 px-4">Pewawancara</th>
                         <th class="py-3.5 px-4">Status</th>
-                        <th class="py-3.5 px-4 sm:px-6 text-right">Aksi</th>
+                        <th class="py-3.5 px-4 sm:px-6 text-center">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-slate-800 text-xs">
@@ -1031,6 +1032,8 @@
                         <option value="25">25</option>
                         <option value="50">50</option>
                         <option value="100">100</option>
+                        <option value="250">250</option>
+                        <option value="500">500</option>
                     </select>
                     <span class="text-xs text-gray-500 dark:text-slate-400">data per halaman</span>
                 </div>

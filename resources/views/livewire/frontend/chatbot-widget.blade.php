@@ -139,7 +139,7 @@
         x-transition:leave-end="opacity-0 translate-y-4 sm:scale-95"
         @click.outside="if (isOpen) isOpen = false"
         @keydown.escape.window="isOpen = false"
-        class="fixed inset-x-3 bottom-20 sm:bottom-24 sm:right-6 sm:left-auto sm:w-[390px] h-[75vh] max-h-[580px] sm:h-[540px] bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-2xl shadow-black/50 flex flex-col overflow-hidden z-[9999] pointer-events-auto"
+        class="mika-chat-window fixed left-3 right-3 ml-auto max-w-[420px] bottom-[4.5rem] h-[min(74dvh,560px)] max-h-[calc(100dvh-5.5rem)] sm:left-auto sm:right-6 sm:bottom-[5.5rem] sm:w-[min(390px,calc(100vw-3rem))] md:w-[min(410px,calc(100vw-3rem))] sm:max-w-none sm:h-[min(560px,calc(100dvh-6.75rem))] sm:max-h-none bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-2xl shadow-black/50 flex flex-col overflow-hidden z-[9999] pointer-events-auto"
         style="display: none;">
         
         <style>
@@ -153,32 +153,41 @@
                 -ms-overflow-style: none !important;
                 scrollbar-width: none !important;
             }
+            /* Pada layar landscape pendek (>= 640px lebar, <= 500px tinggi), posisikan di samping tombol launcher agar tinggi maksimal */
+            @media (min-width: 640px) and (max-height: 500px) {
+                .mika-chat-window {
+                    bottom: 1rem !important;
+                    right: 5.5rem !important;
+                    height: calc(100dvh - 2rem) !important;
+                    max-height: calc(100dvh - 2rem) !important;
+                }
+            }
         </style>
 
         <!-- Header -->
-        <div class="px-3.5 py-3 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-white border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between shrink-0">
-            <div class="flex items-center gap-2.5">
-                <div class="relative flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-zinc-900 dark:bg-zinc-800 border border-zinc-800 dark:border-zinc-700 text-white dark:text-[#93F514] font-bold text-xs sm:text-sm select-none">
+        <div class="px-3.5 py-2.5 sm:py-3 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-white border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 shrink-0">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="relative flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-zinc-900 dark:bg-zinc-800 border border-zinc-800 dark:border-zinc-700 text-white dark:text-[#93F514] font-bold text-xs sm:text-sm select-none shrink-0">
                     M
                     <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 dark:bg-[#93F514] border-2 border-white dark:border-zinc-950"></span>
                 </div>
-                <div>
+                <div class="min-w-0">
                     <div class="flex items-center gap-1.5">
-                        <h3 class="text-xs sm:text-sm font-semibold tracking-tight text-zinc-900 dark:text-white leading-none">Mika Assistant</h3>
-                        <span class="px-1.5 py-0.2 text-[9px] font-medium bg-zinc-100 text-zinc-700 border-zinc-300/80 dark:bg-[#93F514]/15 dark:text-[#93F514] rounded border dark:border-[#93F514]/30 leading-tight">AI</span>
+                        <h3 class="text-xs sm:text-sm font-semibold tracking-tight text-zinc-900 dark:text-white leading-none truncate">Mika Assistant</h3>
+                        <span class="px-1.5 py-0.2 text-[9px] font-medium bg-zinc-100 text-zinc-700 border-zinc-300/80 dark:bg-[#93F514]/15 dark:text-[#93F514] rounded border dark:border-[#93F514]/30 leading-tight shrink-0">AI</span>
                     </div>
-                    <p class="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 leading-none">{{ __('Asisten Rekrutmen Virtual') }}</p>
+                    <p class="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 leading-none truncate">{{ __('Asisten Rekrutmen Virtual') }}</p>
                 </div>
             </div>
 
-            <div class="flex items-center gap-1">
+            <div class="flex items-center gap-1 shrink-0">
                 <!-- Reset Conversation Button -->
                 <button 
                     wire:click="clearMessages"
                     @click.prevent="if (typeof $wire !== 'undefined') $wire.clearMessages(); scrollBottom();"
                     type="button" 
                     title="{{ __('Reset Percakapan') }}"
-                    class="p-1.5 text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-200 dark:hover:bg-zinc-800 rounded-md transition-colors cursor-pointer">
+                    class="p-2 sm:p-1.5 text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-200 dark:hover:bg-zinc-800 rounded-md transition-colors cursor-pointer">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                     </svg>
@@ -188,7 +197,7 @@
                     @click="isOpen = false"
                     type="button" 
                     title="{{ __('Tutup Chat') }}"
-                    class="p-1.5 text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-200 dark:hover:bg-zinc-800 rounded-md transition-colors cursor-pointer">
+                    class="p-2 sm:p-1.5 text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-200 dark:hover:bg-zinc-800 rounded-md transition-colors cursor-pointer">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                     </svg>
@@ -199,14 +208,14 @@
         <!-- Messages Body -->
         <div 
             x-ref="chatMessages"
-            class="chat-no-scrollbar flex-1 p-3.5 sm:p-4 overflow-y-auto space-y-3 text-xs bg-zinc-50 dark:bg-zinc-950/70 scroll-smooth">
+            class="chat-no-scrollbar flex-1 min-h-0 p-3 sm:p-4 overflow-y-auto space-y-3 text-[13px] sm:text-xs bg-zinc-50 dark:bg-zinc-950/70 scroll-smooth">
             
             @foreach($messages as $msg)
                 @if($msg['role'] === 'user')
                     <!-- Candidate Message -->
                     <div class="flex justify-end">
-                        <div class="max-w-[85%] bg-zinc-900 text-white dark:bg-zinc-800 dark:text-zinc-100 rounded-2xl rounded-tr-none px-3.5 py-2.5 shadow-sm border border-zinc-800/80">
-                            <p class="leading-relaxed whitespace-pre-wrap break-words">{{ $msg['text'] }}</p>
+                        <div class="max-w-[85%] min-w-0 bg-zinc-900 text-white dark:bg-zinc-800 dark:text-zinc-100 rounded-2xl rounded-tr-none px-3.5 py-2.5 shadow-sm border border-zinc-800/80">
+                            <p class="leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{{ $msg['text'] }}</p>
                             <span class="block text-[9px] text-zinc-400 text-right mt-1">{{ $msg['time'] ?? '' }}</span>
                         </div>
                     </div>
@@ -216,8 +225,8 @@
                         <div class="w-6 h-6 rounded-md bg-zinc-900 border border-zinc-800 flex items-center justify-center text-[10px] text-white dark:text-[#93F514] font-bold shrink-0 mt-0.5 select-none">
                             M
                         </div>
-                        <div class="max-w-[85%] bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 rounded-2xl rounded-tl-none px-3.5 py-2.5 shadow-sm border border-zinc-200 dark:border-zinc-800/80">
-                            <div class="leading-relaxed space-y-1 break-words">
+                        <div class="max-w-[85%] min-w-0 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 rounded-2xl rounded-tl-none px-3.5 py-2.5 shadow-sm border border-zinc-200 dark:border-zinc-800/80">
+                            <div class="leading-relaxed space-y-1 break-words [overflow-wrap:anywhere]">
                                 {!! nl2br(preg_replace('/\*\*(.*?)\*\*/', '<strong>$1</strong>', e($msg['text']))) !!}
                             </div>
                             <span class="block text-[9px] text-zinc-400 dark:text-zinc-500 mt-1.5">{{ $msg['time'] ?? '' }}</span>
@@ -229,8 +238,8 @@
             <!-- Optimistic User Bubble (Langsung muncul saat tombol Kirim ditekan) -->
             <template x-if="optimisticUserMessage">
                 <div class="flex justify-end">
-                    <div class="max-w-[85%] bg-zinc-900 text-white dark:bg-zinc-800 dark:text-zinc-100 rounded-2xl rounded-tr-none px-3.5 py-2.5 shadow-sm border border-zinc-800/80 animate-fade-in">
-                        <p class="leading-relaxed whitespace-pre-wrap break-words" x-text="optimisticUserMessage.text"></p>
+                    <div class="max-w-[85%] min-w-0 bg-zinc-900 text-white dark:bg-zinc-800 dark:text-zinc-100 rounded-2xl rounded-tr-none px-3.5 py-2.5 shadow-sm border border-zinc-800/80 animate-fade-in">
+                        <p class="leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere]" x-text="optimisticUserMessage.text"></p>
                         <span class="block text-[9px] text-zinc-400 text-right mt-1" x-text="optimisticUserMessage.time"></span>
                     </div>
                 </div>
@@ -254,12 +263,12 @@
         </div>
 
         <!-- Quick Questions Carousel / Pills -->
-        <div class="chat-no-scrollbar px-3 py-2 bg-zinc-100/90 dark:bg-zinc-900/90 border-t border-zinc-200 dark:border-zinc-800 flex items-center gap-1.5 overflow-x-auto select-none">
+        <div class="chat-no-scrollbar px-3 py-2 bg-zinc-100/90 dark:bg-zinc-900/90 border-t border-zinc-200 dark:border-zinc-800 flex items-center gap-1.5 overflow-x-auto snap-x scroll-px-3 select-none shrink-0">
             @foreach($quickPills as $pill)
                 <button 
                     @click.prevent="askPill('{{ addslashes($pill) }}')"
                     type="button"
-                    class="shrink-0 px-2.5 py-1 text-[11px] bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-full border border-zinc-300 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-[#93F514]/60 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer">
+                    class="snap-start shrink-0 px-2.5 py-1 text-[11px] bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-full border border-zinc-300 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-[#93F514]/60 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer">
                     {{ $pill }}
                 </button>
             @endforeach
@@ -279,7 +288,7 @@
                 maxlength="300"
                 autocomplete="off"
                 placeholder="{{ __('Tanya seputar lowongan, cara melamar...') }}" 
-                class="flex-1 bg-zinc-100 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 text-[14px] sm:text-xs px-3.5 py-2 sm:py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-800 focus:outline-none focus:border-zinc-500 dark:focus:border-[#93F514]/70 transition-colors"
+                class="flex-1 min-w-0 bg-zinc-100 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 text-base sm:text-xs px-3.5 py-2 sm:py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-800 focus:outline-none focus:border-zinc-500 dark:focus:border-[#93F514]/70 transition-colors"
             />
 
             <button 
@@ -293,7 +302,7 @@
         </form>
 
         <!-- Bottom WhatsApp Contact (Di bawah kolom pertanyaan) -->
-        <div class="px-3 py-1.5 bg-zinc-50 dark:bg-zinc-950 border-t border-zinc-200/80 dark:border-zinc-800/80 flex items-center justify-center gap-2 text-xs shrink-0 select-none">
+        <div class="px-3 py-1.5 bg-zinc-50 dark:bg-zinc-950 border-t border-zinc-200/80 dark:border-zinc-800/80 flex flex-wrap items-center justify-center gap-2 text-xs shrink-0 select-none">
             <span class="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">{{ __('Hubungi Tim HR:') }}</span>
             <a 
                 href="{{ $waUrl }}"

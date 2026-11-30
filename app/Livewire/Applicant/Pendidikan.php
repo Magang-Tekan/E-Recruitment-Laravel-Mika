@@ -86,6 +86,21 @@ class Pendidikan extends Component
         }
     }
 
+    public function updatedCertificateFile()
+    {
+        $this->resetErrorBag('certificate_file');
+    }
+
+    public function updatedSkillCertificate()
+    {
+        $this->resetErrorBag('skill_certificate');
+    }
+
+    public function updatedExtraCertificate()
+    {
+        $this->resetErrorBag('extraCertificate');
+    }
+
     public function isSchoolDegree()
     {
         if ($this->degree_id) {
@@ -110,6 +125,7 @@ class Pendidikan extends Component
             'poline' => 'Politeknik Negeri Semarang',
             'undip' => 'Universitas Diponegoro',
             'unwahas' => 'Universitas Wahid Hasyim',
+            'unw' => 'Universitas Ngudi Waluyo',
             'udinus' => 'Universitas Dian Nuswantoro',
             'upgris' => 'Universitas PGRI Semarang',
             'unnes' => 'Universitas Negeri Semarang',
@@ -351,7 +367,7 @@ class Pendidikan extends Component
             'custom_major' => $this->is_custom_major ? 'required|string|max:100' : 'nullable|string|max:100',
             'study_program' => 'nullable|string|max:255',
             'start_year' => 'required|integer|digits:4|min:1950|max:' . (date('Y') + 5),
-            'end_year' => $this->is_ongoing ? 'nullable' : 'nullable|integer|digits:4|gte:start_year|max:' . (date('Y') + 10),
+            'end_year' => $this->is_ongoing ? 'nullable' : 'required|integer|digits:4|gte:start_year|max:' . date('Y'),
             'gpa' => $gpaRule,
             'description' => 'nullable|string|max:1000',
             'certificate_file' => $certificateRule,
@@ -366,7 +382,10 @@ class Pendidikan extends Component
             'custom_major.required' => __('Nama jurusan wajib diisi jika memilih lainnya.'),
             'start_year.required' => __('Tahun mulai wajib diisi.'),
             'start_year.digits' => __('Tahun mulai harus 4 digit angka.'),
+            'end_year.required' => __('Tahun lulus wajib diisi jika pendidikan sudah selesai (atau centang Masih Berlangsung / Belum Lulus).'),
+            'end_year.digits' => __('Tahun lulus harus 4 digit angka.'),
             'end_year.gte' => __('Tahun selesai harus lebih besar atau sama dengan tahun mulai.'),
+            'end_year.max' => __('Tahun lulus tidak boleh melebihi tahun sekarang. Centang "Masih Berlangsung / Belum Lulus" jika studi masih berjalan.'),
             'gpa.between' => $isSchool 
                 ? __('Nilai Rata-rata harus di antara 0 sampai 100.') 
                 : __('IPK harus di antara 0.00 sampai 4.00.'),
@@ -459,10 +478,11 @@ class Pendidikan extends Component
         }
 
         $this->school_name = $education->school_name;
+        $this->school_suggestion = $this->findSchoolSuggestion($education->school_name);
         $this->study_program = $education->study_program;
         $this->start_year = $education->start_year;
-        $this->end_year = $education->end_year;
-        $this->is_ongoing = empty($education->end_year);
+        $this->is_ongoing = $education->isOngoing();
+        $this->end_year = $this->is_ongoing ? null : $education->end_year;
         $this->gpa = $education->gpa;
         $this->description = $education->description;
         $this->existing_certificate_path = $education->certificate_path;

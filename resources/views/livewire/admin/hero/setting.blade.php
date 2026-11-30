@@ -28,12 +28,12 @@
             <div class="flex items-center gap-2">
                 <button type="button"
                         wire:click="$set('activeTab', 'id')"
-                        class="px-4 py-2 text-xs font-bold rounded-xl transition-all {{ $activeTab === 'id' ? 'bg-[#93F514] text-black shadow-sm font-extrabold' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 hover:text-gray-900' }}">
+                        class="px-4 py-2 text-xs font-bold rounded-xl transition-all {{ $activeTab === 'id' ? 'bg-emerald-600 text-white dark:bg-[#93F514] dark:text-black shadow-sm font-extrabold' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 hover:text-gray-900' }}">
                     Bahasa Indonesia
                 </button>
                 <button type="button"
                         wire:click="$set('activeTab', 'en')"
-                        class="px-4 py-2 text-xs font-bold rounded-xl transition-all {{ $activeTab === 'en' ? 'bg-[#93F514] text-black shadow-sm font-extrabold' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 hover:text-gray-900' }}">
+                        class="px-4 py-2 text-xs font-bold rounded-xl transition-all {{ $activeTab === 'en' ? 'bg-emerald-600 text-white dark:bg-[#93F514] dark:text-black shadow-sm font-extrabold' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 hover:text-gray-900' }}">
                     English
                 </button>
             </div>
@@ -154,7 +154,7 @@
                     <input type="file" 
                            wire:model="uploaded_image" 
                            accept="image/jpeg,image/png,image/jpg,image/webp"
-                           class="w-full text-xs text-gray-500 dark:text-slate-400 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#93F514] file:text-black hover:file:bg-[#7edc0b] file:cursor-pointer cursor-pointer">
+                           class="w-full text-xs text-gray-500 dark:text-slate-400 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-600 file:text-white hover:file:bg-emerald-500 dark:file:bg-[#93F514] dark:file:text-black dark:hover:file:bg-[#7edc0b] file:cursor-pointer cursor-pointer">
                     @error('uploaded_image')
                         <p class="text-[11px] text-rose-500 mt-1 font-medium">{{ $message }}</p>
                     @enderror

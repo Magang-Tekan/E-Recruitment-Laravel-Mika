@@ -10,9 +10,12 @@
     @forelse ($educations as $edu)
         <div class="p-3.5 bg-slate-800/50 rounded-2xl border border-slate-800 flex justify-between items-center gap-3">
             <div>
-                <div class="flex items-center gap-2">
+                <div class="flex items-center flex-wrap gap-2">
                     <span class="font-semibold text-white text-xs block">{{ $edu->school_name ?? $edu->institution_name }}</span>
                     <span class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-indigo-950/60 text-indigo-400 border border-indigo-800/60">{{ $edu->degree ?? 'Pendidikan' }}</span>
+                    @if($edu->isOngoing())
+                        <span class="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-amber-950/50 text-amber-300 border border-amber-800/60">Masih Studi / Belum Lulus</span>
+                    @endif
                 </div>
                 <div class="flex items-center flex-wrap gap-1.5 mt-1">
                     @if($edu->major && $edu->major !== '-')

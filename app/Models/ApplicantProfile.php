@@ -221,6 +221,33 @@ class ApplicantProfile extends Model
         return $this->hasMany(Education::class, 'profile_id');
     }
 
+    /**
+     * Separate the latest graduated education from any ongoing study record.
+     *
+     * @return array{graduated: ?Education, ongoing: ?Education}
+     */
+    public function resolveEducationSummary(): array
+    {
+        $educations = $this->relationLoaded('educations')
+            ? $this->educations
+            : $this->educations()->get();
+
+        $graduated = $educations
+            ->filter(fn (Education $edu) => !$edu->isOngoing())
+            ->sortByDesc(fn (Education $edu) => [(int) $edu->end_year, (int) $edu->start_year, (int) $edu->id])
+            ->first();
+
+        $ongoing = $educations
+            ->filter(fn (Education $edu) => $edu->isOngoing())
+            ->sortByDesc(fn (Education $edu) => [(int) $edu->start_year, (int) $edu->id])
+            ->first();
+
+        return [
+            'graduated' => $graduated,
+            'ongoing'   => $ongoing,
+        ];
+    }
+
     public function workExperiences()
     {
         return $this->hasMany(WorkExperience::class, 'profile_id');

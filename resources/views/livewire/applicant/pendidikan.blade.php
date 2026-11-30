@@ -8,6 +8,7 @@
         <div class="relative z-10">
             <h2 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">{{ __('Riwayat Pendidikan & Keahlian') }}</h2>
             <p class="text-xs text-slate-500 dark:text-[#93A5C9] mt-1 font-medium">{{ __('* Kelola riwayat pendidikan formal, kemampuan bahasa, keahlian teknis, sertifikasi profesional, dan pelatihan Anda.') }}</p>
+            <p class="text-xs text-emerald-700 dark:text-[#93F514]/90 mt-1.5 font-medium">{{ __('Tips pelamar magang / mahasiswa aktif: jika studi saat ini belum selesai, centang "Masih Berlangsung / Belum Lulus" dan lengkapi juga riwayat pendidikan sebelumnya yang sudah lulus (SMA/SMK/Sederajat) beserta ijazah/SKL.') }}</p>
         </div>
     </div>
 
@@ -76,7 +77,7 @@
                                 <span>{{ __('Lihat Ijazah') }}</span>
                             </a>
                         </div>
-                    @elseif (!$item->end_year)
+                    @elseif ($item->isOngoing())
                         <div class="pt-1.5 flex items-center gap-2">
                             <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-medium bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/50">
                                 <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
@@ -324,6 +325,13 @@
                                         <span>{{ $message }}</span>
                                     </span>
                                 @enderror
+
+                                @if ($school_suggestion && strcasecmp(trim((string) $school_name), $school_suggestion) !== 0)
+                                    <button type="button" wire:click="applySchoolSuggestion"
+                                        class="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 dark:text-[#93F514] dark:border-emerald-800/60 transition cursor-pointer">
+                                        <span>{{ __('Gunakan nama resmi:') }} {{ $school_suggestion }}</span>
+                                    </button>
+                                @endif
                             </div>
 
                             <!-- Jurusan (Major) -->
@@ -507,9 +515,13 @@
                                     x-transition:leave-start="opacity-100"
                                     x-transition:leave-end="opacity-0">
                                     <input type="number" wire:model="end_year"
+                                        max="{{ date('Y') }}"
                                         placeholder="{{ __('Contoh: 2024') }}"
                                         @if ($is_ongoing) disabled @endif
                                         class="w-full px-4 py-2.5 rounded-xl border border-slate-200/80 dark:border-[#1D2E54] text-slate-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 dark:focus:ring-[#93F514] focus:border-transparent transition {{ $is_ongoing ? 'bg-slate-100 dark:bg-[#14203A]/50 text-slate-400 dark:text-slate-500 cursor-not-allowed select-none' : 'bg-slate-50 dark:bg-[#14203A]' }}">
+                                    <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+                                        {{ __('Isi tahun lulus resmi (maks. :year). Jika belum lulus, centang opsi di bawah.', ['year' => date('Y')]) }}
+                                    </p>
                                     @error('end_year')
                                         <span class="text-xs text-red-500 mt-1 block">{{ $message }}</span>
                                     @enderror
@@ -587,7 +599,8 @@
                             </div>
 
                             <!-- Upload Ijazah / SKL (Wajib jika sudah lulus) -->
-                            <div class="md:col-span-2 p-4 bg-slate-50/80 dark:bg-[#14203A]/60 border border-slate-200/80 dark:border-[#1D2E54] rounded-2xl space-y-3">
+                            <div x-data="window.__eduCertField($wire, 'certificate_file')"
+                                class="md:col-span-2 p-4 bg-slate-50/80 dark:bg-[#14203A]/60 border border-slate-200/80 dark:border-[#1D2E54] rounded-2xl space-y-3">
                                 <div class="flex items-center justify-between">
                                     <label class="block text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
                                         {{ __('File Ijazah / Surat Keterangan Lulus (SKL)') }}
@@ -610,60 +623,41 @@
                                         <span>{{ __('Pelamar yang masih menempuh studi / belum lulus tidak diwajibkan melampirkan ijazah.') }}</span>
                                     </div>
                                 @else
-                                    <input type="file" wire:model="certificate_file"
+                                    <input type="file"
                                         accept=".pdf,.jpg,.jpeg,.png"
+                                        x-on:change="handleChange($event)"
                                         class="block w-full text-xs text-slate-500 dark:text-slate-400 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-emerald-600/10 file:text-emerald-700 dark:file:bg-[#93F514]/15 dark:file:text-[#93F514] hover:file:bg-emerald-600/20 transition cursor-pointer">
                                     <p class="text-[11px] text-slate-400 dark:text-slate-500">
-                                        {{ __('Format yang didukung: PDF, JPG, JPEG, PNG (Maksimal 2MB).') }}
+                                        {{ __('Format: PDF, JPG, JPEG, PNG. Maksimal 2MB (gambar > 2MB dikompres otomatis).') }}
                                     </p>
 
-                                    <div wire:loading.flex wire:target="certificate_file" class="flex items-center gap-2 text-xs font-semibold text-emerald-600 dark:text-[#93F514]">
+                                    <div x-show="busy" style="display: none;" class="flex items-center gap-2 text-xs font-semibold text-emerald-600 dark:text-[#93F514]">
                                         <svg class="animate-spin h-3.5 w-3.5 text-emerald-600 dark:text-[#93F514]" fill="none" viewBox="0 0 24 24">
                                             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                                         </svg>
-                                        <span>{{ __('Mengunggah file ijazah...') }}</span>
+                                        <span x-text="busyLabel"></span>
                                     </div>
 
-                                    {{-- Live Preview Saat File Baru Dipilih --}}
+                                    <p x-show="clientError" x-text="clientError" style="display: none;" class="text-xs text-red-500 font-medium"></p>
+
+                                    {{-- Status Ringkas File Baru (Tanpa Preview Gambar) --}}
                                     @if ($certificate_file)
-                                        @php
-                                            $isImg = false;
-                                            $fileExt = '';
-                                            try {
-                                                $fileExt = strtolower($certificate_file->getClientOriginalExtension());
-                                                $isImg = in_array($fileExt, ['jpg', 'jpeg', 'png', 'webp']);
-                                            } catch (\Throwable $e) {}
-                                        @endphp
-                                        <div class="p-3 rounded-xl bg-emerald-50/70 dark:bg-[#0D1527] border border-emerald-200 dark:border-emerald-800/60 space-y-2">
-                                            <div class="flex items-center justify-between">
-                                                <div class="flex items-center gap-2 min-w-0">
-                                                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                                                    <span class="text-xs font-bold text-emerald-800 dark:text-[#93F514] truncate">
+                                        <div class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-emerald-50/70 dark:bg-[#0D1527] border border-emerald-200 dark:border-emerald-800/60">
+                                            <div class="flex items-center gap-2 min-w-0">
+                                                <svg class="w-4 h-4 text-emerald-600 dark:text-[#93F514] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                                                </svg>
+                                                <div class="min-w-0">
+                                                    <p class="text-xs font-semibold text-emerald-800 dark:text-[#93F514] truncate">
                                                         {{ $certificate_file->getClientOriginalName() }}
-                                                    </span>
+                                                    </p>
+                                                    <p x-show="compressNote" x-text="compressNote" style="display: none;" class="text-[10.5px] text-emerald-700/90 dark:text-emerald-300/90"></p>
                                                 </div>
-                                                <span class="text-[10px] text-emerald-600 dark:text-[#93F514] font-mono shrink-0 ml-2">
-                                                    {{ number_format($certificate_file->getSize() / 1024, 1) }} KB
-                                                </span>
                                             </div>
-                                            @if ($isImg)
-                                                <div class="rounded-lg overflow-hidden border border-emerald-200 dark:border-emerald-800/60 max-h-48 flex items-center justify-center bg-black/5 dark:bg-black/20 p-1">
-                                                    <img src="{{ $certificate_file->temporaryUrl() }}" alt="Preview Ijazah" class="max-h-44 w-auto object-contain rounded">
-                                                </div>
-                                            @else
-                                                <div class="flex items-center gap-2.5 p-2 bg-white dark:bg-[#14203A] rounded-lg border border-emerald-200 dark:border-emerald-800/60">
-                                                    <div class="w-8 h-8 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-                                                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                                                            <path fill-rule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clip-rule="evenodd" />
-                                                        </svg>
-                                                    </div>
-                                                    <div class="min-w-0 flex-1">
-                                                        <p class="text-[11px] font-semibold text-slate-700 dark:text-slate-300">{{ __('Dokumen PDF Terpilih') }}</p>
-                                                        <p class="text-[10px] text-slate-500">{{ __('File ijazah siap disimpan bersama riwayat pendidikan.') }}</p>
-                                                    </div>
-                                                </div>
-                                            @endif
+                                            <span class="text-[11px] text-emerald-700 dark:text-[#93F514] font-mono shrink-0">
+                                                {{ number_format($certificate_file->getSize() / 1024, 1) }} KB
+                                            </span>
                                         </div>
                                     @elseif ($existing_certificate_path)
                                         <div class="flex items-center justify-between p-2.5 bg-white dark:bg-[#0D1527] rounded-xl border border-slate-200/80 dark:border-[#1D2E54]">
@@ -696,6 +690,17 @@
 
                         </div>
 
+                        @if ($errors->any())
+                            <div class="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-xs text-red-600 dark:text-red-300 space-y-1">
+                                <p class="font-bold">{{ __('Gagal menyimpan. Periksa kembali kolom berikut:') }}</p>
+                                <ul class="list-disc list-inside space-y-0.5">
+                                    @foreach ($errors->all() as $err)
+                                        <li>{{ $err }}</li>
+                                    @endforeach
+                                </ul>
+                            </div>
+                        @endif
+
                         <!-- Footer Actions -->
                         <div
                             class="flex items-center justify-end gap-3 pt-4 border-t border-slate-200/80 dark:border-[#1D2E54]">
@@ -703,17 +708,18 @@
                                 class="px-5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-[#14203A] hover:bg-slate-200 dark:hover:bg-[#1A2A4C] border border-slate-200/80 dark:border-[#1D2E54] rounded-xl transition">
                                 {{ __('Batal') }}
                             </button>
-                            <button type="submit" wire:loading.attr="disabled"
+                            <button type="submit" wire:loading.attr="disabled" wire:target="save, certificate_file"
                                 class="inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-70 disabled:cursor-not-allowed text-white shadow-md shadow-emerald-600/20 dark:bg-[#93F514] dark:hover:bg-[#82dc12] dark:text-black dark:shadow-[#93F514]/20 text-xs font-bold rounded-xl transition active:scale-95 cursor-pointer">
-                                <svg wire:loading.remove wire:target="save" class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <svg wire:loading.remove wire:target="save, certificate_file" class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{{ $isEdit ? 'M5 13l4 4L19 7' : 'M12 4v16m8-8H4' }}" />
                                 </svg>
-                                <svg wire:loading wire:target="save" class="w-4 h-4 animate-spin shrink-0 text-white dark:text-black" fill="none" viewBox="0 0 24 24">
+                                <svg wire:loading wire:target="save, certificate_file" class="w-4 h-4 animate-spin shrink-0 text-white dark:text-black" fill="none" viewBox="0 0 24 24">
                                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                                 </svg>
-                                <span wire:loading.remove wire:target="save">{{ $isEdit ? __('Simpan Perubahan') : __('Tambah Pendidikan') }}</span>
+                                <span wire:loading.remove wire:target="save, certificate_file">{{ $isEdit ? __('Simpan Perubahan') : __('Tambah Pendidikan') }}</span>
                                 <span wire:loading wire:target="save">{{ __('Menyimpan...') }}</span>
+                                <span wire:loading wire:target="certificate_file">{{ __('Mengunggah File...') }}</span>
                             </button>
                         </div>
                     </form>
@@ -1207,59 +1213,45 @@
                             @enderror
                         </div>
 
-                        <div>
+                        <div x-data="window.__eduCertField($wire, 'skill_certificate')">
                             <label class="block text-xs font-semibold text-slate-700 dark:text-[#93A5C9] uppercase tracking-wider mb-2">
                                 {{ __('File Sertifikat / Bukti Pendukung (Opsional)') }}
                             </label>
-                            <input type="file" wire:model="skill_certificate" class="block w-full text-xs text-slate-500 dark:text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-700 dark:file:bg-[#14203A] dark:file:text-slate-200 hover:file:bg-slate-200 transition">
-                            
-                            <div wire:loading wire:target="skill_certificate" class="mt-1.5 flex items-center gap-2 text-xs font-semibold text-emerald-600 dark:text-[#93F514]">
+                            <input type="file"
+                                accept=".pdf,.jpg,.jpeg,.png"
+                                x-on:change="handleChange($event)"
+                                class="block w-full text-xs text-slate-500 dark:text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-700 dark:file:bg-[#14203A] dark:file:text-slate-200 hover:file:bg-slate-200 transition">
+                            <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+                                {{ __('Format: PDF, JPG, JPEG, PNG. Maksimal 2MB (gambar > 2MB dikompres otomatis).') }}
+                            </p>
+
+                            <div x-show="busy" style="display: none;" class="mt-1.5 flex items-center gap-2 text-xs font-semibold text-emerald-600 dark:text-[#93F514]">
                                 <svg class="animate-spin h-3.5 w-3.5 text-emerald-600 dark:text-[#93F514]" fill="none" viewBox="0 0 24 24">
                                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                                 </svg>
-                                <span>{{ __('Mengunggah file...') }}</span>
+                                <span x-text="busyLabel"></span>
                             </div>
 
-                            {{-- Live Preview Saat File Dipilih --}}
+                            <p x-show="clientError" x-text="clientError" style="display: none;" class="text-xs text-red-500 mt-1 font-medium"></p>
+
+                            {{-- Status Ringkas File Baru (Tanpa Preview Gambar) --}}
                             @if ($skill_certificate)
-                                @php
-                                    $isImg = false;
-                                    $fileExt = '';
-                                    try {
-                                        $fileExt = strtolower($skill_certificate->getClientOriginalExtension());
-                                        $isImg = in_array($fileExt, ['jpg', 'jpeg', 'png', 'webp', 'gif']);
-                                    } catch (\Throwable $e) {}
-                                @endphp
-                                <div class="mt-2.5 p-3 rounded-xl bg-emerald-50/70 dark:bg-[#14203A] border border-emerald-200 dark:border-emerald-800/60">
-                                    <div class="flex items-center justify-between mb-2">
-                                        <div class="flex items-center gap-2 min-w-0">
-                                            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                                            <span class="text-xs font-bold text-emerald-800 dark:text-[#93F514] truncate">
+                                <div class="mt-2.5 flex items-center justify-between gap-3 p-2.5 rounded-xl bg-emerald-50/70 dark:bg-[#14203A] border border-emerald-200 dark:border-emerald-800/60">
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <svg class="w-4 h-4 text-emerald-600 dark:text-[#93F514] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                                        </svg>
+                                        <div class="min-w-0">
+                                            <p class="text-xs font-semibold text-emerald-800 dark:text-[#93F514] truncate">
                                                 {{ $skill_certificate->getClientOriginalName() }}
-                                            </span>
+                                            </p>
+                                            <p x-show="compressNote" x-text="compressNote" style="display: none;" class="text-[10.5px] text-emerald-700/90 dark:text-emerald-300/90"></p>
                                         </div>
-                                        <span class="text-[10px] text-emerald-600 dark:text-[#93F514] font-mono shrink-0 ml-2">
-                                            {{ number_format($skill_certificate->getSize() / 1024, 1) }} KB
-                                        </span>
                                     </div>
-                                    @if ($isImg)
-                                        <div class="rounded-lg overflow-hidden border border-emerald-200 dark:border-emerald-800/60 max-h-48 flex items-center justify-center bg-black/5 dark:bg-black/20 p-1">
-                                            <img src="{{ $skill_certificate->temporaryUrl() }}" alt="Preview" class="max-h-44 w-auto object-contain rounded">
-                                        </div>
-                                    @else
-                                        <div class="flex items-center gap-2.5 p-2 bg-white dark:bg-[#0D1527] rounded-lg border border-emerald-200 dark:border-emerald-800/60">
-                                            <div class="w-8 h-8 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-                                                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                                                    <path fill-rule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clip-rule="evenodd" />
-                                                </svg>
-                                            </div>
-                                            <div class="min-w-0 flex-1">
-                                                <p class="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Dokumen PDF Terpilih</p>
-                                                <p class="text-[10px] text-slate-500">File siap disimpan bersama data</p>
-                                            </div>
-                                        </div>
-                                    @endif
+                                    <span class="text-[11px] text-emerald-700 dark:text-[#93F514] font-mono shrink-0">
+                                        {{ number_format($skill_certificate->getSize() / 1024, 1) }} KB
+                                    </span>
                                 </div>
                             @elseif ($existing_skill_certificate)
                                 <div class="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-[#14203A] rounded-xl border border-slate-200/80 dark:border-[#1D2E54] mt-2">
@@ -1289,16 +1281,17 @@
                             <button type="button" wire:click="closeSkillModal" class="px-5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-[#14203A] hover:bg-slate-200 dark:hover:bg-[#1A2A4C] border border-slate-200/80 dark:border-[#1D2E54] rounded-xl transition">
                                 {{ __('Batal') }}
                             </button>
-                            <button type="submit" wire:loading.attr="disabled" class="inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-70 disabled:cursor-not-allowed text-white shadow-md shadow-emerald-600/20 dark:bg-[#93F514] dark:hover:bg-[#82dc12] dark:text-black dark:shadow-[#93F514]/20 text-xs font-bold rounded-xl transition active:scale-95 cursor-pointer">
-                                <svg wire:loading.remove wire:target="saveSkill" class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <button type="submit" wire:loading.attr="disabled" wire:target="saveSkill, skill_certificate" class="inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-70 disabled:cursor-not-allowed text-white shadow-md shadow-emerald-600/20 dark:bg-[#93F514] dark:hover:bg-[#82dc12] dark:text-black dark:shadow-[#93F514]/20 text-xs font-bold rounded-xl transition active:scale-95 cursor-pointer">
+                                <svg wire:loading.remove wire:target="saveSkill, skill_certificate" class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{{ $isSkillEdit ? 'M5 13l4 4L19 7' : 'M12 4v16m8-8H4' }}" />
                                 </svg>
-                                <svg wire:loading wire:target="saveSkill" class="w-4 h-4 animate-spin shrink-0 text-white dark:text-black" fill="none" viewBox="0 0 24 24">
+                                <svg wire:loading wire:target="saveSkill, skill_certificate" class="w-4 h-4 animate-spin shrink-0 text-white dark:text-black" fill="none" viewBox="0 0 24 24">
                                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                                 </svg>
-                                <span wire:loading.remove wire:target="saveSkill">{{ $isSkillEdit ? __('Simpan Perubahan') : __('Tambah Aplikasi Komputer') }}</span>
+                                <span wire:loading.remove wire:target="saveSkill, skill_certificate">{{ $isSkillEdit ? __('Simpan Perubahan') : __('Tambah Aplikasi Komputer') }}</span>
                                 <span wire:loading wire:target="saveSkill">{{ __('Menyimpan...') }}</span>
+                                <span wire:loading wire:target="skill_certificate">{{ __('Mengunggah File...') }}</span>
                             </button>
                         </div>
                     </form>
@@ -1414,63 +1407,48 @@
                             </div>
                         @endif
 
-                        <div>
+                        <div x-data="window.__eduCertField($wire, 'extraCertificate')">
                             <label class="block text-xs font-semibold text-slate-700 dark:text-[#93A5C9] uppercase tracking-wider mb-2">
-                                {{ __('Upload Sertifikat / Bukti (Opsional, PDF / Gambar max 2MB)') }}
+                                {{ __('Upload Sertifikat / Bukti (Opsional)') }}
                             </label>
-                            <input type="file" wire:model="extraCertificate" accept=".pdf,.jpg,.jpeg,.png"
+                            <input type="file"
+                                accept=".pdf,.jpg,.jpeg,.png"
+                                x-on:change="handleChange($event)"
                                 class="w-full text-xs text-slate-500 dark:text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-700 dark:file:bg-[#14203A] dark:file:text-slate-300 hover:file:bg-slate-200 dark:hover:file:bg-[#1A2A4C] transition">
-                            
-                            <div wire:loading wire:target="extraCertificate" class="mt-1.5 flex items-center gap-2 text-xs font-semibold text-blue-600 dark:text-[#93F514]">
-                                <svg class="animate-spin h-3.5 w-3.5 text-blue-600 dark:text-[#93F514]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+                                {{ __('Format: PDF, JPG, JPEG, PNG. Maksimal 2MB (gambar > 2MB dikompres otomatis).') }}
+                            </p>
+
+                            <div x-show="busy" style="display: none;" class="mt-1.5 flex items-center gap-2 text-xs font-semibold text-emerald-600 dark:text-[#93F514]">
+                                <svg class="animate-spin h-3.5 w-3.5 text-emerald-600 dark:text-[#93F514]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                                 </svg>
-                                <span>{{ __('Mengunggah file...') }}</span>
+                                <span x-text="busyLabel"></span>
                             </div>
+
+                            <p x-show="clientError" x-text="clientError" style="display: none;" class="text-xs text-red-500 mt-1 font-medium"></p>
 
                             @error('extraCertificate')
                                 <span class="text-xs text-red-500 mt-1 block">{{ $message }}</span>
                             @enderror
-                            {{-- Live Preview Saat File Dipilih --}}
+                            {{-- Status Ringkas File Baru (Tanpa Preview Gambar) --}}
                             @if ($extraCertificate)
-                                @php
-                                    $isImg = false;
-                                    $fileExt = '';
-                                    try {
-                                        $fileExt = strtolower($extraCertificate->getClientOriginalExtension());
-                                        $isImg = in_array($fileExt, ['jpg', 'jpeg', 'png', 'webp', 'gif']);
-                                    } catch (\Throwable $e) {}
-                                @endphp
-                                <div class="mt-2.5 p-3 rounded-xl bg-emerald-50/70 dark:bg-[#14203A] border border-emerald-200 dark:border-emerald-800/60">
-                                    <div class="flex items-center justify-between mb-2">
-                                        <div class="flex items-center gap-2 min-w-0">
-                                            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                                            <span class="text-xs font-bold text-emerald-800 dark:text-[#93F514] truncate">
+                                <div class="mt-2.5 flex items-center justify-between gap-3 p-2.5 rounded-xl bg-emerald-50/70 dark:bg-[#14203A] border border-emerald-200 dark:border-emerald-800/60">
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <svg class="w-4 h-4 text-emerald-600 dark:text-[#93F514] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                                        </svg>
+                                        <div class="min-w-0">
+                                            <p class="text-xs font-semibold text-emerald-800 dark:text-[#93F514] truncate">
                                                 {{ $extraCertificate->getClientOriginalName() }}
-                                            </span>
+                                            </p>
+                                            <p x-show="compressNote" x-text="compressNote" style="display: none;" class="text-[10.5px] text-emerald-700/90 dark:text-emerald-300/90"></p>
                                         </div>
-                                        <span class="text-[10px] text-emerald-600 dark:text-[#93F514] font-mono shrink-0 ml-2">
-                                            {{ number_format($extraCertificate->getSize() / 1024, 1) }} KB
-                                        </span>
                                     </div>
-                                    @if ($isImg)
-                                        <div class="rounded-lg overflow-hidden border border-emerald-200 dark:border-emerald-800/60 max-h-48 flex items-center justify-center bg-black/5 dark:bg-black/20 p-1">
-                                            <img src="{{ $extraCertificate->temporaryUrl() }}" alt="Preview" class="max-h-44 w-auto object-contain rounded">
-                                        </div>
-                                    @else
-                                        <div class="flex items-center gap-2.5 p-2 bg-white dark:bg-[#0D1527] rounded-lg border border-emerald-200 dark:border-emerald-800/60">
-                                            <div class="w-8 h-8 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-                                                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                                                    <path fill-rule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clip-rule="evenodd" />
-                                                </svg>
-                                            </div>
-                                            <div class="min-w-0 flex-1">
-                                                <p class="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Dokumen PDF Terpilih</p>
-                                                <p class="text-[10px] text-slate-500">File siap disimpan bersama data</p>
-                                            </div>
-                                        </div>
-                                    @endif
+                                    <span class="text-[11px] text-emerald-700 dark:text-[#93F514] font-mono shrink-0">
+                                        {{ number_format($extraCertificate->getSize() / 1024, 1) }} KB
+                                    </span>
                                 </div>
                             @elseif ($existingExtraCertificate)
                                 <div class="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-[#14203A] rounded-xl border border-slate-200/80 dark:border-[#1D2E54] mt-2">
@@ -1557,5 +1535,185 @@
             </div>
         </div>
     @endif
+
+    <script>
+        if (!window.__eduCertField) {
+            window.__eduFormatBytes = function (bytes) {
+                if (bytes >= 1024 * 1024) {
+                    return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+                }
+                return (bytes / 1024).toFixed(1) + ' KB';
+            };
+
+            window.__eduCompressImage = function (file, maxTargetBytes) {
+                return new Promise(function (resolve, reject) {
+                    var objectUrl = URL.createObjectURL(file);
+                    var img = new Image();
+
+                    img.onload = function () {
+                        try {
+                            var width = img.naturalWidth || img.width;
+                            var height = img.naturalHeight || img.height;
+                            var maxDimSteps = [2000, 1600, 1300, 1024];
+                            var qualitySteps = [0.88, 0.80, 0.72, 0.62, 0.52];
+                            var canvas = document.createElement('canvas');
+                            var ctx = canvas.getContext('2d');
+
+                            if (!ctx) {
+                                URL.revokeObjectURL(objectUrl);
+                                reject(new Error('Canvas context tidak tersedia.'));
+                                return;
+                            }
+
+                            var toJpegBlob = function (w, h, q) {
+                                return new Promise(function (res) {
+                                    canvas.width = w;
+                                    canvas.height = h;
+                                    ctx.fillStyle = '#FFFFFF';
+                                    ctx.fillRect(0, 0, w, h);
+                                    ctx.imageSmoothingEnabled = true;
+                                    ctx.imageSmoothingQuality = 'high';
+                                    ctx.drawImage(img, 0, 0, w, h);
+                                    canvas.toBlob(function (b) { res(b); }, 'image/jpeg', q);
+                                });
+                            };
+
+                            (async function () {
+                                var smallestBlob = null;
+                                for (var i = 0; i < maxDimSteps.length; i++) {
+                                    var cap = maxDimSteps[i];
+                                    var scale = Math.min(1, cap / Math.max(width, height));
+                                    var targetW = Math.max(1, Math.round(width * scale));
+                                    var targetH = Math.max(1, Math.round(height * scale));
+
+                                    for (var j = 0; j < qualitySteps.length; j++) {
+                                        var blob = await toJpegBlob(targetW, targetH, qualitySteps[j]);
+                                        if (!blob) continue;
+
+                                        if (!smallestBlob || blob.size < smallestBlob.size) {
+                                            smallestBlob = blob;
+                                        }
+
+                                        if (blob.size <= maxTargetBytes) {
+                                            var baseName = (file.name || 'dokumen').replace(/\.[^.]+$/, '');
+                                            URL.revokeObjectURL(objectUrl);
+                                            resolve(new File([blob], baseName + '.jpg', {
+                                                type: 'image/jpeg',
+                                                lastModified: Date.now()
+                                            }));
+                                            return;
+                                        }
+                                    }
+                                }
+
+                                URL.revokeObjectURL(objectUrl);
+                                if (smallestBlob) {
+                                    var fallbackName = (file.name || 'dokumen').replace(/\.[^.]+$/, '');
+                                    resolve(new File([smallestBlob], fallbackName + '.jpg', {
+                                        type: 'image/jpeg',
+                                        lastModified: Date.now()
+                                    }));
+                                } else {
+                                    reject(new Error('Gagal mengompres gambar.'));
+                                }
+                            })();
+                        } catch (err) {
+                            URL.revokeObjectURL(objectUrl);
+                            reject(err);
+                        }
+                    };
+
+                    img.onerror = function () {
+                        URL.revokeObjectURL(objectUrl);
+                        reject(new Error('Gambar gagal dibaca browser.'));
+                    };
+
+                    img.src = objectUrl;
+                });
+            };
+
+            window.__eduCertField = function (wire, propName) {
+                var MAX_BYTES = 2 * 1024 * 1024;
+                var SAFE_TARGET_BYTES = 1850 * 1024;
+
+                return {
+                    busy: false,
+                    busyLabel: '',
+                    clientError: '',
+                    compressNote: '',
+
+                    async handleChange(event) {
+                        var input = event.target;
+                        var file = input.files && input.files[0];
+                        if (!file) return;
+
+                        this.clientError = '';
+                        this.compressNote = '';
+
+                        var isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+                        var isImage = /^image\/(jpeg|jpg|png|webp)$/i.test(file.type) || /\.(jpe?g|png|webp)$/i.test(file.name);
+
+                        if (!isPdf && !isImage) {
+                            this.clientError = @js(__('Format file harus PDF, JPG, JPEG, atau PNG.'));
+                            input.value = '';
+                            return;
+                        }
+
+                        if (isPdf) {
+                            if (file.size > MAX_BYTES) {
+                                this.clientError = @js(__('Ukuran file PDF melebihi 2MB dan tidak dapat dikompres otomatis. Silakan kecilkan PDF atau unggah sebagai gambar (JPG/PNG).'));
+                                input.value = '';
+                                return;
+                            }
+                            this.uploadToLivewire(file, input);
+                            return;
+                        }
+
+                        var uploadFile = file;
+                        if (file.size > MAX_BYTES) {
+                            this.busy = true;
+                            this.busyLabel = @js(__('Mengompres gambar agar di bawah 2MB...'));
+                            try {
+                                uploadFile = await window.__eduCompressImage(file, SAFE_TARGET_BYTES);
+                                if (uploadFile.size > MAX_BYTES) {
+                                    this.busy = false;
+                                    this.clientError = @js(__('Gambar masih melebihi 2MB setelah kompresi. Silakan gunakan gambar beresolusi lebih kecil.'));
+                                    input.value = '';
+                                    return;
+                                }
+                                this.compressNote = @js(__('Dikompres otomatis dari')) + ' ' + window.__eduFormatBytes(file.size) + ' → ' + window.__eduFormatBytes(uploadFile.size);
+                            } catch (e) {
+                                this.busy = false;
+                                this.clientError = @js(__('Gagal mengompres gambar. Pastikan file gambar valid dan berukuran <= 2MB.'));
+                                input.value = '';
+                                return;
+                            }
+                        }
+
+                        this.uploadToLivewire(uploadFile, input);
+                    },
+
+                    uploadToLivewire(file, input) {
+                        var self = this;
+                        self.busy = true;
+                        self.busyLabel = @js(__('Mengunggah berkas...'));
+
+                        wire.upload(
+                            propName,
+                            file,
+                            function () {
+                                self.busy = false;
+                            },
+                            function () {
+                                self.busy = false;
+                                self.clientError = @js(__('Gagal mengunggah berkas. Silakan coba lagi.'));
+                                if (input) input.value = '';
+                            }
+                        );
+                    }
+                };
+            };
+        }
+    </script>
 
 </div>

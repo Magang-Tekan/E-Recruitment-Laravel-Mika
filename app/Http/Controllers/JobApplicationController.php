@@ -85,6 +85,13 @@ class JobApplicationController extends Controller
                     'notes'                         => 'Diajukan kembali setelah sebelumnya dibatalkan.',
                     'test_deadline_at'              => null,
                     'test_deadline_extended_count'  => 0,
+                    'test_expired_failed_at'        => null,
+                    'test_reopen_status'            => 'none',
+                    'test_reopen_reason'            => null,
+                    'test_reopen_requested_at'      => null,
+                    'test_reopen_reviewed_at'       => null,
+                    'test_reopen_reviewed_by'       => null,
+                    'test_reopen_admin_note'        => null,
                     'recruiter_approval'            => 'pending',
                     'recruiter_notes'               => null,
                     'recruiter_approved_at'         => null,
@@ -584,10 +591,13 @@ class JobApplicationController extends Controller
             $customSuccessMsg = 'Status lamaran berhasil diperbarui menjadi ' . ($newStatus === 'Shortlisted' ? 'Lolos Ujian (Shortlisted)' : $newStatus) . '.';
         }
 
-        if ($newStatus === 'Reviewed' && $application->test_deadline_at === null) {
-            $application->test_deadline_at = JobApplication::calculateTestDeadline(
-                workingDays: $application->effectiveTestDeadlineDays()
-            );
+        if ($newStatus === 'Reviewed') {
+            $application->test_expired_failed_at = null;
+            if ($application->test_deadline_at === null) {
+                $application->test_deadline_at = JobApplication::calculateTestDeadline(
+                    workingDays: $application->effectiveTestDeadlineDays()
+                );
+            }
         }
 
         $application->status = $newStatus;
@@ -690,37 +700,49 @@ class JobApplicationController extends Controller
             'extend_mode'     => 'required|in:24h,48h,72h,custom',
             'custom_deadline' => 'nullable|required_if:extend_mode,custom|date|after:now',
             'extend_reason'   => 'nullable|string|max:500',
+            'send_email'      => 'nullable|boolean',
         ], [
             'custom_deadline.required_if' => 'Tanggal & jam batas baru wajib diisi.',
             'custom_deadline.after'       => 'Batas waktu baru harus lebih dari waktu saat ini.',
         ]);
 
-        $application = JobApplication::with(['job', 'applicantProfile.user'])->findOrFail($id);
+        $application = JobApplication::with(['job.company', 'job.department', 'applicantProfile.user'])->findOrFail($id);
+        $wasExpiredFailed = $application->isExpiredFailed();
 
-        if (!in_array(strtolower(trim((string) $application->status)), ['reviewed', 'shortlisted', 'interview', 'accepted'])) {
-            return redirect()->route('admin.application')
-                ->with('error', 'Perpanjangan batas tes hanya berlaku untuk pelamar yang sudah lolos seleksi berkas.');
+        if (!$wasExpiredFailed && !in_array(strtolower(trim((string) $application->status)), ['reviewed', 'shortlisted', 'interview', 'accepted'])) {
+            return redirect()->back()
+                ->with('error', 'Perpanjangan batas tes hanya berlaku untuk pelamar yang sudah lolos seleksi berkas atau melewati tenggat tes.');
         }
 
-        $mode = $request->input('extend_mode');
         $baseTime = ($application->test_deadline_at && $application->test_deadline_at->isFuture())
             ? $application->test_deadline_at->copy()
             : now();
 
-        $newDeadline = match ($mode) {
-            '24h'   => JobApplication::calculateTestDeadline($baseTime, 1),
-            '48h'   => JobApplication::calculateTestDeadline($baseTime, 2),
-            '72h'   => JobApplication::calculateTestDeadline($baseTime, 3),
-            default => \Carbon\Carbon::parse($request->input('custom_deadline'), 'Asia/Jakarta')->timezone(config('app.timezone', 'UTC')),
-        };
+        $newDeadline = $this->resolveDeadlineFromExtendRequest($request, $baseTime);
+        $deadlineFormatted = $newDeadline->copy()->timezone('Asia/Jakarta')->translatedFormat('l, d F Y • H:i') . ' WIB';
+        $reason = trim((string) $request->input('extend_reason'));
+
+        if ($wasExpiredFailed) {
+            $application->status = 'Reviewed';
+            $application->test_expired_failed_at = null;
+            if (($application->test_reopen_status ?? 'none') === 'pending') {
+                $application->test_reopen_status = 'approved';
+                $application->test_reopen_reviewed_at = now();
+                $application->test_reopen_reviewed_by = $user->id;
+                $application->test_reopen_admin_note = $reason !== '' ? $reason : null;
+            }
+            $application->notes = "Batas waktu pengerjaan tes online dibuka kembali & diperpanjang oleh Admin hingga {$deadlineFormatted}. Silakan segera selesaikan ujian melalui menu Riwayat Lamaran."
+                . ($reason !== '' ? " Catatan: {$reason}" : '');
+        }
 
         $application->test_deadline_at = $newDeadline;
         $application->test_deadline_extended_count = ((int) $application->test_deadline_extended_count) + 1;
         $application->save();
 
-        $deadlineFormatted = $newDeadline->copy()->timezone('Asia/Jakarta')->translatedFormat('l, d F Y • H:i') . ' WIB';
-        $reason = trim((string) $request->input('extend_reason'));
-        $historyNote = "Batas waktu pengerjaan tes online diperpanjang oleh Admin hingga {$deadlineFormatted}." . ($reason !== '' ? " Alasan: {$reason}" : '');
+        $historyNote = ($wasExpiredFailed
+            ? "Status lamaran dipulihkan ke Reviewed dan batas waktu tes online diperpanjang oleh Admin hingga {$deadlineFormatted}."
+            : "Batas waktu pengerjaan tes online diperpanjang oleh Admin hingga {$deadlineFormatted}.")
+            . ($reason !== '' ? " Alasan: {$reason}" : '');
 
         ApplicationStatusHistory::create([
             'job_applications_id' => $application->id,
@@ -731,9 +753,143 @@ class JobApplicationController extends Controller
         ]);
 
         $applicantName = $application->applicantProfile?->full_name ?? ($application->applicantProfile?->user?->name ?? 'Pelamar');
+        $applicantEmail = $application->applicantProfile?->user?->email;
+        $flashMsg = $wasExpiredFailed
+            ? "Akses tes online untuk {$applicantName} dibuka kembali dan diperpanjang hingga {$deadlineFormatted}."
+            : "Batas waktu tes online untuk {$applicantName} berhasil diperpanjang hingga {$deadlineFormatted}.";
+
+        if ($request->boolean('send_email') && $applicantEmail) {
+            $emailNote = "Batas waktu pengerjaan tes online Anda telah diperpanjang oleh HR/Admin hingga {$deadlineFormatted}. Mohon selesaikan seluruh tes sebelum batas waktu tersebut."
+                . ($reason !== '' ? " Catatan: {$reason}" : '');
+            try {
+                Mail::to($applicantEmail)->send(
+                    new ApplicationStatusUpdatedMail($application->fresh(['job.company', 'job.department', 'applicantProfile.user']), $application->status, $emailNote)
+                );
+                $flashMsg .= " Notifikasi email dikirim ke {$applicantEmail}.";
+            } catch (\Throwable $e) {
+                Log::error('Gagal mengirim email perpanjangan batas tes: ' . $e->getMessage(), [
+                    'application_id' => $application->id,
+                    'recipient'      => $applicantEmail,
+                ]);
+            }
+        }
+
+        return redirect()->back()
+            ->with('update', $flashMsg);
+    }
+
+    /**
+     * Review applicant test reopen request (Admin only).
+     */
+    public function reviewTestReopen(Request $request, string $id)
+    {
+        $user = auth()->user();
+        $isAdmin = $user && ($user->role_id == 1 || in_array(strtolower($user->role?->name ?? ''), ['admin', 'superadmin']));
+        if (!$isAdmin) {
+            return redirect()->back()
+                ->with('error', 'Hanya Admin/HR yang berwenang memproses pengajuan pembukaan ulang tes.');
+        }
+
+        $request->validate([
+            'decision'        => 'required|in:approved,rejected',
+            'extend_mode'     => 'nullable|required_if:decision,approved|in:24h,48h,72h,custom',
+            'custom_deadline' => 'nullable|required_if:extend_mode,custom|date|after:now',
+            'admin_note'      => 'nullable|string|max:500',
+            'send_email'      => 'nullable|boolean',
+        ], [
+            'custom_deadline.required_if' => 'Tanggal & jam batas baru wajib diisi.',
+            'custom_deadline.after'       => 'Batas waktu baru harus lebih dari waktu saat ini.',
+        ]);
+
+        $application = JobApplication::with(['job.company', 'job.department', 'applicantProfile.user'])->findOrFail($id);
+
+        if (($application->test_reopen_status ?? 'none') !== 'pending') {
+            return redirect()->route('admin.application')
+                ->with('error', 'Permintaan pembukaan ulang tes untuk lamaran ini tidak dalam status menunggu persetujuan.');
+        }
+
+        $decision = $request->input('decision');
+        $adminNote = trim((string) $request->input('admin_note'));
+        $sendEmail = $request->has('send_email') ? $request->boolean('send_email') : true;
+        $applicantName = $application->applicantProfile?->full_name ?? ($application->applicantProfile?->user?->name ?? 'Pelamar');
+        $applicantEmail = $application->applicantProfile?->user?->email;
+
+        if ($decision === 'approved') {
+            $newDeadline = $this->resolveDeadlineFromExtendRequest($request, now());
+            $deadlineFormatted = $newDeadline->copy()->timezone('Asia/Jakarta')->translatedFormat('l, d F Y • H:i') . ' WIB';
+            $notes = "Pengajuan pembukaan ulang tes disetujui oleh Admin. Mohon segera selesaikan ujian online melalui menu Riwayat Lamaran sebelum {$deadlineFormatted}."
+                . ($adminNote !== '' ? " Catatan HR/Admin: {$adminNote}" : '');
+
+            $application->status = 'Reviewed';
+            $application->test_expired_failed_at = null;
+            $application->test_deadline_at = $newDeadline;
+            $application->test_deadline_extended_count = ((int) $application->test_deadline_extended_count) + 1;
+            $application->test_reopen_status = 'approved';
+            $application->test_reopen_reviewed_at = now();
+            $application->test_reopen_reviewed_by = $user->id;
+            $application->test_reopen_admin_note = $adminNote !== '' ? $adminNote : null;
+            $application->notes = $notes;
+            $application->save();
+
+            $historyNote = "[ACC Pengajuan Tes Ulang oleh Admin] Tes dibuka kembali hingga {$deadlineFormatted}."
+                . ($adminNote !== '' ? " Catatan: {$adminNote}" : '');
+            $flashMsg = "Pengajuan tes ulang untuk {$applicantName} disetujui. Akses tes dibuka kembali hingga {$deadlineFormatted}.";
+            $mailStatus = 'Reviewed';
+        } else {
+            $notes = "Pengajuan pembukaan ulang tes tidak disetujui oleh HR/Admin."
+                . ($adminNote !== '' ? " Alasan: {$adminNote}" : '');
+
+            $application->status = 'Rejected';
+            $application->test_reopen_status = 'rejected';
+            $application->test_reopen_reviewed_at = now();
+            $application->test_reopen_reviewed_by = $user->id;
+            $application->test_reopen_admin_note = $adminNote !== '' ? $adminNote : null;
+            $application->notes = $notes;
+            $application->save();
+
+            $historyNote = "[Tolak Pengajuan Tes Ulang oleh Admin] Permintaan pembukaan ulang tes ditolak."
+                . ($adminNote !== '' ? " Catatan: {$adminNote}" : '');
+            $flashMsg = "Pengajuan tes ulang untuk {$applicantName} ditolak.";
+            $mailStatus = 'Rejected';
+        }
+
+        ApplicationStatusHistory::create([
+            'job_applications_id' => $application->id,
+            'status'              => $application->status,
+            'notes'               => $historyNote,
+            'changed_by'          => $user->id,
+            'changed_at'          => now(),
+        ]);
+
+        if ($sendEmail && $applicantEmail) {
+            try {
+                Mail::to($applicantEmail)->send(
+                    new ApplicationStatusUpdatedMail($application->fresh(['job.company', 'job.department', 'applicantProfile.user']), $mailStatus, $notes)
+                );
+                $flashMsg .= " Notifikasi email dikirim ke {$applicantEmail}.";
+            } catch (\Throwable $e) {
+                Log::error('Gagal mengirim email hasil review pengajuan tes ulang: ' . $e->getMessage(), [
+                    'application_id' => $application->id,
+                    'recipient'      => $applicantEmail,
+                ]);
+            }
+        }
 
         return redirect()->route('admin.application')
-            ->with('update', "Batas waktu tes online untuk {$applicantName} berhasil diperpanjang hingga {$deadlineFormatted}.");
+            ->with('update', $flashMsg);
+    }
+
+    /**
+     * Hitung batas waktu tes baru dari input mode perpanjangan (24h/48h/72h/custom).
+     */
+    private function resolveDeadlineFromExtendRequest(Request $request, \Carbon\CarbonInterface $baseTime): \Carbon\Carbon
+    {
+        return match ($request->input('extend_mode')) {
+            '24h'   => JobApplication::calculateTestDeadline($baseTime, 1),
+            '48h'   => JobApplication::calculateTestDeadline($baseTime, 2),
+            '72h'   => JobApplication::calculateTestDeadline($baseTime, 3),
+            default => \Carbon\Carbon::parse($request->input('custom_deadline'), 'Asia/Jakarta')->timezone(config('app.timezone', 'UTC')),
+        };
     }
 
     /**

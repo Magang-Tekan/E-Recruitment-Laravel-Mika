@@ -91,7 +91,8 @@
         </div>
 
         <!-- Table -->
-        <div class="overflow-x-auto rounded-2xl border border-gray-100 dark:border-slate-800">
+        <div class="relative overflow-x-auto rounded-2xl border border-gray-100 dark:border-slate-800">
+            <x-table-loading-overlay target="search, categoryId, sortBy, previousPage, nextPage, gotoPage" />
             <table class="w-full text-left text-xs text-gray-600 dark:text-slate-300">
                 <thead class="bg-gray-50 dark:bg-slate-800/60 text-gray-500 dark:text-slate-400 uppercase text-[10px] tracking-wider border-b border-gray-100 dark:border-slate-800">
                     <tr>
@@ -99,7 +100,7 @@
                         <th class="px-5 py-3.5">Kategori Utama</th>
                         <th class="px-5 py-3.5">Nama Sub-Kategori (Topik)</th>
                         <th class="px-5 py-3.5 text-center">Jumlah Soal</th>
-                        <th class="px-5 py-3.5 text-right">Aksi</th>
+                        <th class="px-5 py-3.5 text-center">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-slate-800">

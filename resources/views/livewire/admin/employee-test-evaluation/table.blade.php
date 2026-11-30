@@ -1,10 +1,27 @@
 <div class="space-y-6" x-data="{
     showGradeModal: false,
+    isLoadingGradeModal: false,
     selectedAttempt: null,
     showPdfViewer: false,
     isSubmittingGrade: false,
     activePdfUrl: null,
     activePdfName: null,
+
+    async fetchAndOpenGradeModal(attemptId, isDisc = false, isPapi = false) {
+        if (this.isLoadingGradeModal) return;
+        this.isLoadingGradeModal = true;
+        try {
+            const attempt = await $wire.getAttemptDetailPayload(attemptId);
+            if (attempt) {
+                this.openGradeModal(attempt, isDisc, isPapi);
+            }
+        } catch (err) {
+            console.error('Gagal memuat detail evaluasi karyawan:', err);
+            alert('Gagal memuat detail evaluasi. Silakan coba lagi.');
+        } finally {
+            this.isLoadingGradeModal = false;
+        }
+    },
 
     openGradeModal(attempt, isDisc = false, isPapi = false) {
         attempt.is_disc = isDisc;
@@ -475,19 +492,15 @@
         class="relative bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
 
         <!-- Livewire Loading Overlay -->
-        <div wire:loading
-            wire:target="search, companyId, departmentId, employeeType, testId, status, sortBy, previousPage, nextPage, gotoPage, resetFilters"
-            class="absolute inset-0 bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] flex items-center justify-center z-10 transition">
-            <div
-                class="flex items-center gap-2.5 px-4 py-2.5 bg-slate-900/90 dark:bg-slate-800/90 text-white rounded-xl shadow-xl text-xs font-semibold">
-                <svg class="animate-spin w-4 h-4 text-indigo-400" fill="none" viewBox="0 0 24 24">
-                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor"
-                        stroke-width="4"></circle>
-                    <path class="opacity-75" fill="currentColor"
-                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z">
-                    </path>
+        <x-table-loading-overlay target="search, companyId, departmentId, employeeType, testId, status, sortBy, perPage, previousPage, nextPage, gotoPage, resetFilters" />
+        <!-- Lazy Modal Detail Loading Overlay -->
+        <div x-show="isLoadingGradeModal" x-cloak class="fixed inset-0 bg-slate-900/20 dark:bg-slate-950/60 backdrop-blur-[1px] flex items-center justify-center z-[90]">
+            <div class="flex items-center gap-2.5 px-4 py-2.5 bg-white/95 dark:bg-slate-800/95 text-slate-800 dark:text-slate-100 border border-gray-200 dark:border-slate-700 rounded-xl shadow-lg dark:shadow-2xl text-xs font-semibold">
+                <svg class="animate-spin w-4 h-4 text-indigo-600 dark:text-indigo-400" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                 </svg>
-                <span>Memuat data...</span>
+                <span>Membuka detail evaluasi...</span>
             </div>
         </div>
 
@@ -540,7 +553,7 @@
                             </div>
                         </th>
                         <th class="py-3 px-3 text-center">Status</th>
-                        <th class="py-3 px-3 text-right">Aksi</th>
+                        <th class="py-3 px-3 text-center">Aksi</th>
                     </tr>
                 </thead>
                 <tbody
@@ -592,10 +605,9 @@
                                         <div class="font-bold text-gray-900 dark:text-white text-sm truncate">
                                             {{ $emp?->full_name ?? ($attempt->user?->name ?? 'Karyawan') }}
                                         </div>
-                                        <div class="text-[11px] text-gray-400 dark:text-slate-400 mt-0.5 flex items-center gap-1.5 flex-wrap">
-                                            <span>NIK: {{ $emp?->nik ?? ($attempt->user?->nik ?? '-') }}</span>
-                                            <span>•</span>
-                                            <span class="truncate">{{ $attempt->user?->email ?? '-' }}</span>
+                                        <div class="text-[11px] text-gray-400 dark:text-slate-400 mt-0.5 space-y-0.5">
+                                            <div class="truncate">NIK: {{ $emp?->nik ?? ($attempt->user?->nik ?? '-') }}</div>
+                                            <div class="truncate">{{ $attempt->user?->email ?? '-' }}</div>
                                         </div>
                                     </div>
                                 </div>
@@ -713,11 +725,12 @@
                                     </span>
                                 @endif
                             </td>
-                            <td class="py-3 px-3 text-right">
-                                <div class="flex items-center justify-end">
-                                    <button
-                                        @click="openGradeModal({{ \Illuminate\Support\Js::from($attempt) }}, {{ $isDisc ? 'true' : 'false' }}, {{ $isPapi ? 'true' : 'false' }})"
-                                        class="p-1.5 rounded-lg text-indigo-500 hover:text-indigo-700 dark:hover:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition"
+                            <td class="py-3 px-3 text-center">
+                                <div class="flex items-center justify-center">
+                                    <button type="button"
+                                        @click="fetchAndOpenGradeModal({{ $attempt->id }}, {{ $isDisc ? 'true' : 'false' }}, {{ $isPapi ? 'true' : 'false' }})"
+                                        :disabled="isLoadingGradeModal"
+                                        class="p-1.5 rounded-lg text-indigo-500 hover:text-indigo-700 dark:hover:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition disabled:opacity-50"
                                         title="{{ $isPapi ? 'Riwayat & Interpretasi PAPI' : ($isDisc ? 'Riwayat Jawaban & Profil' : 'Riwayat Jawaban & Nilai') }}">
                                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -815,10 +828,9 @@
                                             {{ $typeBadge['label'] }}
                                         </span>
                                     </div>
-                                    <div class="flex items-center gap-1.5 flex-wrap text-[11px] text-gray-400 dark:text-slate-500 mt-0.5">
-                                        <span>NIK: <span class="font-mono font-medium text-gray-600 dark:text-slate-300">{{ $empNik }}</span></span>
-                                        <span>•</span>
-                                        <span class="truncate">{{ $attempt->user?->email ?? '-' }}</span>
+                                    <div class="text-[11px] text-gray-400 dark:text-slate-500 mt-0.5 space-y-0.5">
+                                        <div class="truncate">NIK: <span class="font-mono font-medium text-gray-600 dark:text-slate-300">{{ $empNik }}</span></div>
+                                        <div class="truncate">{{ $attempt->user?->email ?? '-' }}</div>
                                     </div>
                                 </div>
                             </div>
@@ -922,9 +934,10 @@
                                 </div>
 
                                 <!-- Tombol Evaluasi -->
-                                <button
-                                    @click="openGradeModal({{ \Illuminate\Support\Js::from($attempt) }}, {{ $isDisc ? 'true' : 'false' }}, {{ $isPapi ? 'true' : 'false' }})"
-                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 font-semibold text-xs border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 active:scale-95 transition cursor-pointer shrink-0"
+                                <button type="button"
+                                    @click="fetchAndOpenGradeModal({{ $attempt->id }}, {{ $isDisc ? 'true' : 'false' }}, {{ $isPapi ? 'true' : 'false' }})"
+                                    :disabled="isLoadingGradeModal"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 font-semibold text-xs border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 active:scale-95 transition cursor-pointer shrink-0 disabled:opacity-50"
                                     title="{{ $isPapi ? 'Riwayat & Interpretasi PAPI' : ($isDisc ? 'Riwayat Jawaban & Profil' : 'Riwayat Jawaban & Nilai') }}">
                                     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -952,6 +965,8 @@
                         <option value="25">25</option>
                         <option value="50">50</option>
                         <option value="100">100</option>
+                        <option value="250">250</option>
+                        <option value="500">500</option>
                     </select>
                     <span class="text-xs text-gray-500 dark:text-slate-400">data per halaman</span>
                 </div>

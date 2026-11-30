@@ -60,4 +60,12 @@ class Education extends Model
     {
         return $this->belongsTo(Major::class, 'major_id');
     }
+
+    /**
+     * Determine whether this education record is still ongoing (not yet graduated).
+     */
+    public function isOngoing(): bool
+    {
+        return empty($this->end_year) || (int) $this->end_year > (int) date('Y');
+    }
 }

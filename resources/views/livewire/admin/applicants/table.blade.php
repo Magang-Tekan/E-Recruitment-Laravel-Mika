@@ -6,20 +6,39 @@
 
 <div class="space-y-6" x-data="{ 
     showDetailModal: false,
+    isLoadingDetailModal: false,
     showStatusModal: false,
     showDeleteModal: false,
     showPromoteModal: false,
     showExtendTestModal: false,
+    showReopenReviewModal: false,
     isSubmittingPromote: false,
     isSubmittingExtendTest: false,
+    isSubmittingReopenReview: false,
+    reopenReviewData: {
+        id: '',
+        applicant_name: '',
+        job_title: '',
+        job_status: 'Open',
+        job_is_quota_full: false,
+        reopen_reason: '',
+        requested_at: '',
+        decision: 'approved',
+        extend_mode: '24h',
+        custom_deadline: '',
+        admin_note: '',
+        send_email: true
+    },
     extendTestData: {
         id: '',
         applicant_name: '',
         job_title: '',
         current_deadline: '',
+        is_expired_failed: false,
         extend_mode: '24h',
         custom_deadline: '',
-        extend_reason: ''
+        extend_reason: '',
+        send_email: false
     },
     promoteData: {
         id: '',
@@ -39,6 +58,15 @@
     isSubmittingDelete: false,
     detailData: {},
     activeDetailTab: 'pribadi',
+    getRowPayload(appId) {
+        try {
+            const el = document.getElementById('applicant-row-payloads-{{ $this->getId() }}');
+            const map = el ? JSON.parse(el.textContent || '{}') : {};
+            return map[appId] || { id: appId };
+        } catch (e) {
+            return { id: appId };
+        }
+    },
     defaultGlobalDeadlineDays: {{ \App\Models\JobApplication::defaultTestDeadlineDays() }},
     reviewedTemplateForDays(days) {
         const d = Math.max(1, Number(days || this.defaultGlobalDeadlineDays || 1));
@@ -104,6 +132,21 @@
         if (!Array.isArray(lics)) return [];
         return lics.filter(l => l && (l.type || l.number));
     },
+    async fetchAndOpenDetailModal(applicationId) {
+        if (this.isLoadingDetailModal) return;
+        this.isLoadingDetailModal = true;
+        try {
+            const application = await $wire.getApplicationDetailPayload(applicationId);
+            if (application) {
+                this.openDetailModal(application);
+            }
+        } catch (err) {
+            console.error('Gagal memuat detail profil pelamar:', err);
+            alert('Gagal memuat detail profil pelamar. Silakan coba lagi.');
+        } finally {
+            this.isLoadingDetailModal = false;
+        }
+    },
     openDetailModal(application) {
         this.detailData = application;
         this.modalImgFailed = false;
@@ -143,16 +186,37 @@
     },
     openExtendTestModal(data) {
         this.isSubmittingExtendTest = false;
+        const isExpiredFailed = Boolean(data.is_expired_failed);
         this.extendTestData = {
             id: data.id,
             applicant_name: data.applicant_name || 'Pelamar',
             job_title: data.job_title || 'Lowongan',
             current_deadline: data.current_deadline || 'Belum diatur',
+            is_expired_failed: isExpiredFailed,
             extend_mode: '24h',
             custom_deadline: '',
-            extend_reason: ''
+            extend_reason: '',
+            send_email: isExpiredFailed
         };
         this.showExtendTestModal = true;
+    },
+    openReopenReviewModal(data) {
+        this.isSubmittingReopenReview = false;
+        this.reopenReviewData = {
+            id: data.id,
+            applicant_name: data.applicant_name || 'Pelamar',
+            job_title: data.job_title || 'Lowongan',
+            job_status: data.job_status || 'Open',
+            job_is_quota_full: Boolean(data.job_is_quota_full),
+            reopen_reason: data.reopen_reason || '-',
+            requested_at: data.requested_at || '',
+            decision: 'approved',
+            extend_mode: '24h',
+            custom_deadline: '',
+            admin_note: '',
+            send_email: true
+        };
+        this.showReopenReviewModal = true;
     },
     openStatusModal(data) {
         const initialStatus = data.status || 'Submitted';
@@ -433,7 +497,7 @@
                 @php
                     $tabs = [
                         '' => ['label' => 'Semua', 'count' => $stats['total'] ?? 0],
-                        'need_review' => ['label' => 'Perlu Review', 'count' => $pendingTotal],
+                        'reopen_pending' => ['label' => 'Request Tes Ulang', 'count' => $stats['reopen_pending'] ?? 0],
                         'Submitted' => ['label' => 'Diajukan', 'count' => $stats['submitted'] ?? 0],
                         'Partial Approved' => ['label' => 'Partial Approved', 'count' => $stats['partial_approved'] ?? 0],
                         'Reviewed' => ['label' => 'Lolos Berkas', 'count' => $stats['reviewed'] ?? 0],
@@ -795,17 +859,61 @@
         @endif
     </div>
 
+    @php
+        $rowActionPayloads = [];
+        foreach ($applications as $rowApp) {
+            $deadlineWibRow = $rowApp->test_deadline_at ? $rowApp->test_deadline_at->copy()->timezone('Asia/Jakarta') : null;
+            $rowActionPayloads[$rowApp->id] = [
+                'id'                           => $rowApp->id,
+                'applicant_name'               => $rowApp->applicantProfile->full_name ?? 'Pelamar',
+                'applicant_email'              => $rowApp->applicantProfile->user->email ?? '',
+                'job_title'                    => $rowApp->job->title ?? 'Lowongan',
+                'job_employment_type'          => $rowApp->job->employment_type ?? '',
+                'job_status'                   => $rowApp->job->status ?? 'Open',
+                'job_quota'                    => (int) ($rowApp->job->quota ?? 0),
+                'job_accepted_count'           => (int) ($rowApp->job->accepted_count ?? 0),
+                'job_remaining_quota'          => (int) ($rowApp->job->remaining_quota ?? 0),
+                'job_is_quota_full'            => (bool) ($rowApp->job->is_quota_full ?? false),
+                'job_test_deadline_days'       => $rowApp->effectiveTestDeadlineDays(),
+                'status'                       => $rowApp->status ?? 'Submitted',
+                'notes'                        => $rowApp->notes ?? '',
+                'recruiter_approval'           => $rowApp->recruiter_approval ?? 'pending',
+                'recruiter_notes'              => $rowApp->recruiter_notes ?? '',
+                'admin_approval'               => $rowApp->admin_approval ?? 'pending',
+                'admin_notes'                  => $rowApp->admin_notes ?? '',
+                'test_recruiter_approval'      => $rowApp->test_recruiter_approval ?? 'pending',
+                'test_recruiter_notes'         => $rowApp->test_recruiter_notes ?? '',
+                'test_recruiter'               => $rowApp->testRecruiter ? ['name' => $rowApp->testRecruiter->name] : null,
+                'test_admin_approval'          => $rowApp->test_admin_approval ?? 'pending',
+                'test_admin_notes'             => $rowApp->test_admin_notes ?? '',
+                'test_admin'                   => $rowApp->testAdmin ? ['name' => $rowApp->testAdmin->name] : null,
+                'interview_recruiter_approval' => $rowApp->interview_recruiter_approval ?? 'pending',
+                'interview_recruiter_notes'    => $rowApp->interview_recruiter_notes ?? '',
+                'interview_recruiter'          => $rowApp->interviewRecruiter ? ['name' => $rowApp->interviewRecruiter->name] : null,
+                'interview_admin_approval'     => $rowApp->interview_admin_approval ?? 'pending',
+                'interview_admin_notes'        => $rowApp->interview_admin_notes ?? '',
+                'interview_admin'              => $rowApp->interviewAdmin ? ['name' => $rowApp->interviewAdmin->name] : null,
+                'current_deadline'             => $deadlineWibRow ? $deadlineWibRow->translatedFormat('l, d F Y • H:i') . ' WIB' : 'Belum diatur',
+                'reopen_reason'                => $rowApp->test_reopen_reason ?? '-',
+                'requested_at'                 => $rowApp->test_reopen_requested_at ? $rowApp->test_reopen_requested_at->copy()->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i') . ' WIB' : '',
+            ];
+        }
+    @endphp
+
     <!-- Data Table Section -->
     <div class="relative bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+        <script type="application/json" id="applicant-row-payloads-{{ $this->getId() }}">@json($rowActionPayloads)</script>
         
         <!-- Livewire Loading Overlay -->
-        <div wire:loading wire:target="search, statusFilter, companyFilter, jobFilter, cityFilter, degreeFilter, universityFilter, resetProfileFilter, clearDegreeFilter, clearCityFilter, clearUniversityFilter, resetAllFilters, sortField, sortDirection, sortBy, selectedStatuses, selectedColumns, previousPage, nextPage, gotoPage" class="absolute inset-0 bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] flex items-center justify-center z-10 transition">
-            <div class="flex items-center gap-2.5 px-4 py-2.5 bg-slate-900/90 dark:bg-slate-800/90 text-white rounded-xl shadow-xl text-xs font-semibold">
-                <svg class="animate-spin w-4 h-4 text-indigo-400" fill="none" viewBox="0 0 24 24">
+        <x-table-loading-overlay target="search, statusFilter, setStatusFilter, companyFilter, jobFilter, cityFilter, degreeFilter, universityFilter, resetProfileFilter, clearDegreeFilter, clearCityFilter, clearUniversityFilter, resetAllFilters, perPage, sortField, sortDirection, sortBy, selectedStatuses, selectedColumns, previousPage, nextPage, gotoPage" />
+        <!-- Lazy Detail Modal Loading Overlay -->
+        <div x-show="isLoadingDetailModal" x-cloak class="fixed inset-0 bg-slate-900/20 dark:bg-slate-950/60 backdrop-blur-[1px] flex items-center justify-center z-[90]">
+            <div class="flex items-center gap-2.5 px-4 py-2.5 bg-white/95 dark:bg-slate-800/95 text-slate-800 dark:text-slate-100 border border-gray-200 dark:border-slate-700 rounded-xl shadow-lg dark:shadow-2xl text-xs font-semibold">
+                <svg class="animate-spin w-4 h-4 text-indigo-600 dark:text-indigo-400" fill="none" viewBox="0 0 24 24">
                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                 </svg>
-                <span>Memuat data...</span>
+                <span>Membuka profil pelamar...</span>
             </div>
         </div>
 
@@ -947,6 +1055,20 @@
                         </div>
                     @endif
 
+                    @if (($app->test_reopen_status ?? 'none') === 'pending')
+                        <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300/80 dark:border-amber-800/70 text-[11px] text-amber-900 dark:text-amber-200">
+                            <div class="min-w-0">
+                                <p class="font-bold">Pengajuan Tes Ulang</p>
+                                <p class="text-[10.5px] italic truncate">{{ $app->test_reopen_reason }}</p>
+                            </div>
+                            @if ($isAdmin)
+                                <button type="button" @click="openReopenReviewModal(getRowPayload({{ $app->id }}))" class="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold text-[10.5px] shrink-0 cursor-pointer">
+                                    Tinjau
+                                </button>
+                            @endif
+                        </div>
+                    @endif
+
                     @php
                         $mobileHasTests = $app->job && $app->job->tests && $app->job->tests->isNotEmpty();
                         $mobileAllDone = $app->hasCompletedAllTests();
@@ -960,15 +1082,17 @@
                                 {{ $mobileDeadlineWib->translatedFormat('d M Y, H:i') }} WIB
                             </span>
                             @if ($isAdmin)
-                                <button type="button" @click="openExtendTestModal({{ \Illuminate\Support\Js::from([
-                                    'id'               => $app->id,
-                                    'applicant_name'   => $app->applicantProfile->full_name ?? 'Pelamar',
-                                    'job_title'        => $app->job->title ?? 'Lowongan',
-                                    'current_deadline' => $mobileDeadlineWib->translatedFormat('l, d F Y • H:i') . ' WIB',
-                                ]) }})" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-current/30 font-bold text-[10.5px] shrink-0 cursor-pointer">
+                                <button type="button" @click="openExtendTestModal(getRowPayload({{ $app->id }}))" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-current/30 font-bold text-[10.5px] shrink-0 cursor-pointer">
                                     Perpanjang
                                 </button>
                             @endif
+                        </div>
+                    @elseif (in_array(strtolower(trim($app->status ?? '')), ['reviewed', 'shortlisted', 'interview']) && $mobileHasTests && $mobileAllDone)
+                        <div class="flex items-center gap-2 px-3 py-2 rounded-xl border text-[11px] bg-teal-50/70 dark:bg-teal-950/30 border-teal-200/80 dark:border-teal-800/60 text-teal-700 dark:text-teal-300 font-semibold">
+                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
+                            </svg>
+                            <span>Semua tes pada lamaran sudah dikerjakan</span>
                         </div>
                     @endif
 
@@ -981,12 +1105,7 @@
                                 <span>Sudah menjadi karyawan</span>
                             </div>
                         @else
-                            <button type="button" @click="openPromoteModal({{ \Illuminate\Support\Js::from([
-                                'id'                  => $app->id,
-                                'applicant_name'      => $app->applicantProfile->full_name ?? 'Pelamar',
-                                'job_title'           => $app->job->title ?? 'Lowongan',
-                                'job_employment_type' => $app->job->employment_type ?? '',
-                            ]) }})" class="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-white bg-indigo-600 hover:bg-indigo-500 transition shadow-sm text-xs font-semibold cursor-pointer">
+                            <button type="button" @click="openPromoteModal(getRowPayload({{ $app->id }}))" class="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-white bg-indigo-600 hover:bg-indigo-500 transition shadow-sm text-xs font-semibold cursor-pointer">
                                 <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                                 </svg>
@@ -1006,7 +1125,7 @@
                             </a>
                         @endif
 
-                        <button type="button" @click="openDetailModal({{ \Illuminate\Support\Js::from($app) }})" class="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-gray-700 dark:text-slate-200 bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition border border-gray-200 dark:border-slate-700 text-xs font-semibold cursor-pointer shadow-2xs">
+                        <button type="button" @click="fetchAndOpenDetailModal({{ $app->id }})" class="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-gray-700 dark:text-slate-200 bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition border border-gray-200 dark:border-slate-700 text-xs font-semibold cursor-pointer shadow-2xs">
                             <svg class="w-3.5 h-3.5 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
@@ -1014,35 +1133,7 @@
                             <span>Detail</span>
                         </button>
 
-                        <button type="button" @click="openStatusModal({{ \Illuminate\Support\Js::from([
-                            'id'                 => $app->id,
-                            'applicant_name'     => $app->applicantProfile->full_name ?? 'Pelamar',
-                            'applicant_email'    => $app->applicantProfile->user->email ?? '',
-                            'job_title'          => $app->job->title ?? 'Lowongan',
-                            'job_quota'          => (int) ($app->job->quota ?? 0),
-                            'job_accepted_count' => (int) ($app->job->accepted_count ?? 0),
-                            'job_remaining_quota'=> (int) ($app->job->remaining_quota ?? 0),
-                            'job_is_quota_full'  => (bool) ($app->job->is_quota_full ?? false),
-                            'job_test_deadline_days' => $app->effectiveTestDeadlineDays(),
-                            'status'                       => $app->status ?? 'Submitted',
-                            'notes'                        => $app->notes ?? '',
-                            'recruiter_approval'           => $app->recruiter_approval ?? 'pending',
-                            'recruiter_notes'              => $app->recruiter_notes ?? '',
-                            'admin_approval'               => $app->admin_approval ?? 'pending',
-                            'admin_notes'                  => $app->admin_notes ?? '',
-                            'test_recruiter_approval'      => $app->test_recruiter_approval ?? 'pending',
-                            'test_recruiter_notes'         => $app->test_recruiter_notes ?? '',
-                            'test_recruiter'               => $app->testRecruiter ? ['name' => $app->testRecruiter->name] : null,
-                            'test_admin_approval'          => $app->test_admin_approval ?? 'pending',
-                            'test_admin_notes'             => $app->test_admin_notes ?? '',
-                            'test_admin'                   => $app->testAdmin ? ['name' => $app->testAdmin->name] : null,
-                            'interview_recruiter_approval' => $app->interview_recruiter_approval ?? 'pending',
-                            'interview_recruiter_notes'    => $app->interview_recruiter_notes ?? '',
-                            'interview_recruiter'          => $app->interviewRecruiter ? ['name' => $app->interviewRecruiter->name] : null,
-                            'interview_admin_approval'     => $app->interview_admin_approval ?? 'pending',
-                            'interview_admin_notes'        => $app->interview_admin_notes ?? '',
-                            'interview_admin'              => $app->interviewAdmin ? ['name' => $app->interviewAdmin->name] : null,
-                        ]) }})" class="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-white bg-emerald-600 hover:bg-emerald-500 transition shadow-sm text-xs font-semibold cursor-pointer">
+                        <button type="button" @click="openStatusModal(getRowPayload({{ $app->id }}))" class="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-white bg-emerald-600 hover:bg-emerald-500 transition shadow-sm text-xs font-semibold cursor-pointer">
                             <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                             </svg>
@@ -1178,7 +1269,7 @@
                             </th>
                         @endif
                         @if(in_array('actions', $selectedColumns))
-                            <th class="px-2.5 py-3 text-center whitespace-nowrap">Aksi</th>
+                            <th class="px-2.5 py-3 text-center whitespace-nowrap w-px">Aksi</th>
                         @endif
                     </tr>
                 </thead>
@@ -1465,6 +1556,23 @@
                                             </div>
                                         @endif
 
+                                        @if ($app->isExpiredFailed())
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[9.5px] font-bold bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 whitespace-nowrap">
+                                                Gugur Batas Tes
+                                            </span>
+                                        @endif
+
+                                        @if (($app->test_reopen_status ?? 'none') === 'pending')
+                                            <div class="mt-1 px-2 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300/80 dark:border-amber-800/70 max-w-[185px] mx-auto text-center">
+                                                <p class="text-[10px] font-bold text-amber-800 dark:text-amber-300 whitespace-nowrap">
+                                                    Request Tes Ulang
+                                                </p>
+                                                <p class="text-[10px] text-amber-700 dark:text-amber-200 italic mt-0.5 truncate" title="{{ $app->test_reopen_reason }}">
+                                                    {{ $app->test_reopen_reason }}
+                                                </p>
+                                            </div>
+                                        @endif
+
                                         @if ($isWithdrawn)
                                             <div class="mt-1 px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 max-w-[180px] mx-auto text-center">
                                                 <p class="text-[10px] font-bold text-rose-800 dark:text-rose-300 flex items-center justify-center gap-1 whitespace-nowrap">
@@ -1485,8 +1593,8 @@
                             @endif
 
                             @if(in_array('actions', $selectedColumns))
-                                <td class="px-2.5 py-3 text-center align-middle">
-                                    <div class="flex items-center justify-center gap-1 flex-nowrap">
+                                <td class="px-2.5 py-3 text-center align-middle w-px">
+                                    <div class="flex items-center gap-1 flex-nowrap w-full">
                                         @php
                                             $cvUrl = $app->applicantProfile?->cv_preview_url;
                                         @endphp
@@ -1494,7 +1602,7 @@
                                         {{-- CV badge --}}
                                         @if($cvUrl)
                                             <a href="{{ $cvUrl }}" target="_blank"
-                                               class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 border border-rose-200/80 dark:border-rose-900/60 transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+                                               class="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 border border-rose-200/80 dark:border-rose-900/60 transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
                                                title="Buka Dokumen CV Pelamar (PDF)">
                                                 <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
@@ -1504,8 +1612,8 @@
                                         @endif
 
                                         {{-- Detail (eye) icon --}}
-                                        <button @click="openDetailModal({{ \Illuminate\Support\Js::from($app) }})"
-                                                class="inline-flex items-center justify-center w-7 h-7 rounded-lg text-gray-500 hover:text-indigo-600 dark:hover:text-indigo-400 bg-white hover:bg-gray-100 dark:bg-slate-800 dark:hover:bg-slate-700 border border-gray-200 dark:border-slate-700 transition-colors cursor-pointer shadow-2xs"
+                                        <button @click="fetchAndOpenDetailModal({{ $app->id }})"
+                                                class="shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-lg text-gray-500 hover:text-indigo-600 dark:hover:text-indigo-400 bg-white hover:bg-gray-100 dark:bg-slate-800 dark:hover:bg-slate-700 border border-gray-200 dark:border-slate-700 transition-colors cursor-pointer shadow-2xs"
                                                 title="Lihat Profil Lengkap">
                                             <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -1514,36 +1622,8 @@
                                         </button>
 
                                         {{-- Proses button --}}
-                                        <button @click="openStatusModal({{ \Illuminate\Support\Js::from([
-                                            'id'                           => $app->id,
-                                            'applicant_name'               => $app->applicantProfile->full_name ?? 'Pelamar',
-                                            'applicant_email'              => $app->applicantProfile->user->email ?? '',
-                                            'job_title'                    => $app->job->title ?? 'Lowongan',
-                                            'job_quota'                    => (int) ($app->job->quota ?? 0),
-                                            'job_accepted_count'           => (int) ($app->job->accepted_count ?? 0),
-                                            'job_remaining_quota'          => (int) ($app->job->remaining_quota ?? 0),
-                                            'job_is_quota_full'            => (bool) ($app->job->is_quota_full ?? false),
-                                            'job_test_deadline_days'       => $app->effectiveTestDeadlineDays(),
-                                            'status'                       => $app->status ?? 'Submitted',
-                                            'notes'                        => $app->notes ?? '',
-                                            'recruiter_approval'           => $app->recruiter_approval ?? 'pending',
-                                            'recruiter_notes'              => $app->recruiter_notes ?? '',
-                                            'admin_approval'               => $app->admin_approval ?? 'pending',
-                                            'admin_notes'                  => $app->admin_notes ?? '',
-                                            'test_recruiter_approval'      => $app->test_recruiter_approval ?? 'pending',
-                                            'test_recruiter_notes'         => $app->test_recruiter_notes ?? '',
-                                            'test_recruiter'               => $app->testRecruiter ? ['name' => $app->testRecruiter->name] : null,
-                                            'test_admin_approval'          => $app->test_admin_approval ?? 'pending',
-                                            'test_admin_notes'             => $app->test_admin_notes ?? '',
-                                            'test_admin'                   => $app->testAdmin ? ['name' => $app->testAdmin->name] : null,
-                                            'interview_recruiter_approval' => $app->interview_recruiter_approval ?? 'pending',
-                                            'interview_recruiter_notes'    => $app->interview_recruiter_notes ?? '',
-                                            'interview_recruiter'          => $app->interviewRecruiter ? ['name' => $app->interviewRecruiter->name] : null,
-                                            'interview_admin_approval'     => $app->interview_admin_approval ?? 'pending',
-                                            'interview_admin_notes'        => $app->interview_admin_notes ?? '',
-                                            'interview_admin'              => $app->interviewAdmin ? ['name' => $app->interviewAdmin->name] : null,
-                                        ]) }})"
-                                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-500 transition-all cursor-pointer whitespace-nowrap shadow-xs"
+                                        <button @click="openStatusModal(getRowPayload({{ $app->id }}))"
+                                                class="flex-auto inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-500 transition-all cursor-pointer whitespace-nowrap shadow-xs"
                                                 title="Update Status Lamaran">
                                             <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
@@ -1551,18 +1631,36 @@
                                             <span>Proses</span>
                                         </button>
 
-                                        {{-- Extend Test Deadline (Admin only, Reviewed with unfinished tests) --}}
-                                        @if ($isAdmin && strtolower(trim($app->status ?? '')) === 'reviewed' && ($app->job && $app->job->tests && $app->job->tests->isNotEmpty()) && !$app->hasCompletedAllTests())
-                                            <button type="button" @click="openExtendTestModal({{ \Illuminate\Support\Js::from([
-                                                'id'               => $app->id,
-                                                'applicant_name'   => $app->applicantProfile->full_name ?? 'Pelamar',
-                                                'job_title'        => $app->job->title ?? 'Lowongan',
-                                                'current_deadline' => $app->test_deadline_at ? $app->test_deadline_at->copy()->timezone('Asia/Jakarta')->translatedFormat('l, d F Y • H:i') . ' WIB' : 'Belum diatur',
-                                            ]) }})"
-                                                    class="inline-flex items-center justify-center w-7 h-7 rounded-lg text-amber-600 dark:text-amber-400 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-900/60 transition-colors cursor-pointer shadow-2xs"
-                                                    title="Perpanjang Batas Waktu Tes Online">
+                                        @php
+                                            $desktopNormalizedStatus = strtolower(trim($app->status ?? ''));
+                                            $desktopHasTests = $app->job && $app->job->tests && $app->job->tests->isNotEmpty();
+                                            $desktopAllTestsDone = $desktopHasTests && $app->hasCompletedAllTests();
+                                        @endphp
+                                        {{-- Extend Test Deadline (Admin only, Reviewed with unfinished tests) / Completed All Tests badge --}}
+                                        @if ($isAdmin && $desktopNormalizedStatus === 'reviewed' && $desktopHasTests && !$desktopAllTestsDone)
+                                            <button type="button" @click="openExtendTestModal(getRowPayload({{ $app->id }}))"
+                                                    class="shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-lg text-amber-600 dark:text-amber-400 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-900/60 transition-colors cursor-pointer shadow-2xs"
+                                                    title="Belum semua tes selesai — klik untuk perpanjang batas waktu">
                                                 <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                </svg>
+                                            </button>
+                                        @elseif (in_array($desktopNormalizedStatus, ['reviewed', 'shortlisted', 'interview']) && $desktopAllTestsDone)
+                                            <span class="shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-lg text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800/80 shadow-2xs"
+                                                  title="Semua tes pada lamaran sudah dikerjakan">
+                                                <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
+                                                </svg>
+                                            </span>
+                                        @endif
+
+                                        {{-- Review Test Reopen Request (Admin only) --}}
+                                        @if ($isAdmin && ($app->test_reopen_status ?? 'none') === 'pending')
+                                            <button type="button" @click="openReopenReviewModal(getRowPayload({{ $app->id }}))"
+                                                    class="shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-lg text-amber-700 dark:text-amber-300 bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/60 dark:hover:bg-amber-900/70 border border-amber-300 dark:border-amber-800 transition-colors cursor-pointer shadow-2xs"
+                                                    title="Tinjau Permintaan Tes Ulang">
+                                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                                                 </svg>
                                             </button>
                                         @endif
@@ -1570,20 +1668,15 @@
                                         {{-- Promote to Employee --}}
                                         @if($isAdmin && strtolower(trim($app->status ?? '')) === 'accepted')
                                             @if(($app->applicantProfile->user->role_id ?? null) == 4)
-                                                <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60"
+                                                <span class="shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-lg text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60"
                                                       title="Sudah menjadi karyawan">
                                                     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                                                     </svg>
                                                 </span>
                                             @else
-                                                <button @click="openPromoteModal({{ \Illuminate\Support\Js::from([
-                                                    'id'                  => $app->id,
-                                                    'applicant_name'      => $app->applicantProfile->full_name ?? 'Pelamar',
-                                                    'job_title'           => $app->job->title ?? 'Lowongan',
-                                                    'job_employment_type' => $app->job->employment_type ?? '',
-                                                ]) }})"
-                                                        class="inline-flex items-center justify-center w-7 h-7 rounded-lg text-indigo-600 dark:text-indigo-400 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-900/60 transition-colors cursor-pointer shadow-2xs"
+                                                <button @click="openPromoteModal(getRowPayload({{ $app->id }}))"
+                                                        class="shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-lg text-indigo-600 dark:text-indigo-400 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-900/60 transition-colors cursor-pointer shadow-2xs"
                                                         title="Angkat Jadi Karyawan">
                                                     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
@@ -1593,12 +1686,8 @@
                                         @endif
 
                                         {{-- Delete icon --}}
-                                        <button @click="openDeleteModal({{ \Illuminate\Support\Js::from([
-                                            'id'             => $app->id,
-                                            'applicant_name' => $app->applicantProfile->full_name ?? 'Pelamar',
-                                            'job_title'      => $app->job->title ?? 'Lowongan',
-                                        ]) }})"
-                                                class="inline-flex items-center justify-center w-7 h-7 rounded-lg text-gray-400 hover:text-rose-600 dark:hover:text-rose-400 bg-white hover:bg-rose-50 dark:bg-slate-800 dark:hover:bg-rose-950/40 border border-gray-200 dark:border-slate-700 hover:border-rose-200 dark:hover:border-rose-900/50 transition-colors cursor-pointer shadow-2xs"
+                                        <button @click="openDeleteModal(getRowPayload({{ $app->id }}))"
+                                                class="shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-lg text-gray-400 hover:text-rose-600 dark:hover:text-rose-400 bg-white hover:bg-rose-50 dark:bg-slate-800 dark:hover:bg-rose-950/40 border border-gray-200 dark:border-slate-700 hover:border-rose-200 dark:hover:border-rose-900/50 transition-colors cursor-pointer shadow-2xs"
                                                 title="Hapus Data Lamaran">
                                             <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -1639,6 +1728,8 @@
                         <option value="25">25</option>
                         <option value="50">50</option>
                         <option value="100">100</option>
+                        <option value="250">250</option>
+                        <option value="500">500</option>
                     </select>
                     <span class="text-xs text-gray-500 dark:text-slate-400">data per halaman</span>
                 </div>
@@ -2353,8 +2444,8 @@
                             <button type="button" @click="showStatusModal = false" class="px-4 py-2 text-xs font-semibold text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer">
                                 Batal
                             </button>
-                            <button type="submit" :disabled="isSubmittingStatus" class="px-5 py-2 text-xs font-bold text-slate-950 bg-[#93F514] hover:bg-[#82dc12] rounded-xl shadow-sm transition flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer">
-                                <svg x-show="isSubmittingStatus" class="animate-spin w-3.5 h-3.5 text-slate-950" fill="none" viewBox="0 0 24 24" style="display: none;">
+                            <button type="submit" :disabled="isSubmittingStatus" class="px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 shadow-sm shadow-emerald-600/20 dark:text-slate-950 dark:bg-[#93F514] dark:hover:bg-[#82dc12] dark:shadow-[#93F514]/20 rounded-xl transition flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer">
+                                <svg x-show="isSubmittingStatus" class="animate-spin w-3.5 h-3.5 text-white dark:text-slate-950" fill="none" viewBox="0 0 24 24" style="display: none;">
                                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                                 </svg>
@@ -2500,90 +2591,131 @@
     </div>
     @endif
 
+    @include('livewire.admin.partials.extend-test-deadline-modal')
+
     @if($isAdmin)
-    <!-- Extend Online Test Deadline Modal -->
-    <div x-show="showExtendTestModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true">
+    <!-- Review Test Reopen Request Modal (Admin only) -->
+    <div x-show="showReopenReviewModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true">
         <div class="flex items-center justify-center min-h-screen p-4 text-center sm:block sm:p-0">
-            <div x-show="showExtendTestModal"
+            <div x-show="showReopenReviewModal"
                 x-transition:enter="ease-out duration-300" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
                 x-transition:leave="ease-in duration-200" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"
-                @click="showExtendTestModal = false" class="fixed inset-0 transition-opacity bg-gray-900/60 dark:bg-black/70 backdrop-blur-sm"></div>
+                @click="showReopenReviewModal = false" class="fixed inset-0 transition-opacity bg-gray-900/60 dark:bg-black/70 backdrop-blur-sm"></div>
 
             <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
 
-            <div x-show="showExtendTestModal"
+            <div x-show="showReopenReviewModal"
                 x-transition:enter="ease-out duration-300" x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
                 x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
                 x-transition:leave="ease-in duration-200" x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
                 x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-                @keydown.escape.window="showExtendTestModal = false"
-                class="inline-block align-bottom sm:align-middle bg-white dark:bg-slate-900 rounded-2xl text-left overflow-hidden shadow-2xl transform transition-all sm:my-8 sm:max-w-md w-full border border-gray-200 dark:border-slate-800">
+                @keydown.escape.window="showReopenReviewModal = false"
+                class="inline-block align-bottom sm:align-middle bg-white dark:bg-slate-900 rounded-2xl text-left overflow-hidden shadow-2xl transform transition-all sm:my-8 sm:max-w-lg w-full border border-gray-200 dark:border-slate-800">
 
-                <form :action="'{{ url('/admin/applicants') }}/' + extendTestData.id + '/extend-test-deadline'" method="POST" @submit="isSubmittingExtendTest = true" class="p-6 space-y-4">
+                <form :action="'{{ url('/admin/applicants') }}/' + reopenReviewData.id + '/review-test-reopen'" method="POST" @submit="isSubmittingReopenReview = true" class="p-6 space-y-4">
                     @csrf
                     @method('PUT')
 
                     <div class="flex items-center gap-3 pb-4 border-b border-gray-100 dark:border-slate-800">
                         <div class="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
                             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                             </svg>
                         </div>
                         <div>
-                            <h3 class="text-base font-bold text-gray-900 dark:text-white">Perpanjang Batas Tes Online</h3>
+                            <h3 class="text-base font-bold text-gray-900 dark:text-white">Tinjau Pengajuan Tes Ulang</h3>
                             <p class="text-xs text-gray-500 dark:text-slate-400">
-                                <span x-text="extendTestData.applicant_name"></span> &middot; <span x-text="extendTestData.job_title"></span>
+                                <span x-text="reopenReviewData.applicant_name"></span> &middot; <span x-text="reopenReviewData.job_title"></span>
                             </p>
                         </div>
                     </div>
 
-                    <div class="p-3 rounded-xl bg-gray-50 dark:bg-slate-800/60 border border-gray-200/70 dark:border-slate-700/60 text-xs">
-                        <span class="text-[10.5px] uppercase font-bold text-gray-400 block">Batas Waktu Saat Ini</span>
-                        <span class="font-bold text-gray-800 dark:text-slate-200 mt-0.5 block" x-text="extendTestData.current_deadline"></span>
+                    <div class="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/50 text-xs space-y-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[10.5px] uppercase font-bold text-amber-700 dark:text-amber-300">Alasan Pelamar</span>
+                            <span class="text-[10.5px] text-amber-600 dark:text-amber-400" x-text="reopenReviewData.requested_at"></span>
+                        </div>
+                        <p class="text-gray-800 dark:text-slate-200 leading-relaxed" x-text="reopenReviewData.reopen_reason"></p>
+                    </div>
+
+                    <div x-show="reopenReviewData.job_is_quota_full || reopenReviewData.job_status === 'Closed'" x-cloak
+                        class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 text-[11px] text-rose-700 dark:text-rose-300 font-medium">
+                        Perhatian: Lowongan ini saat ini berstatus <strong x-text="reopenReviewData.job_status"></strong>
+                        <span x-show="reopenReviewData.job_is_quota_full">(kuota sudah terpenuhi)</span>.
                     </div>
 
                     <div>
-                        <label class="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-2">Tambahan Waktu / Mode Perpanjangan <span class="text-rose-500">*</span></label>
+                        <label class="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-2">Keputusan Admin <span class="text-rose-500">*</span></label>
                         <div class="grid grid-cols-2 gap-2">
-                            @foreach ([
-                                '24h'    => '+1 Hari Kerja (24 Jam)',
-                                '48h'    => '+2 Hari Kerja (48 Jam)',
-                                '72h'    => '+3 Hari Kerja (72 Jam)',
-                                'custom' => 'Pilih Tanggal Manual',
-                            ] as $modeVal => $modeLabel)
-                                <label class="flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer text-xs font-semibold transition"
-                                    :class="extendTestData.extend_mode === '{{ $modeVal }}'
-                                        ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300'
-                                        : 'border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-300'">
-                                    <input type="radio" name="extend_mode" value="{{ $modeVal }}" x-model="extendTestData.extend_mode" class="text-amber-600 focus:ring-amber-500">
-                                    <span>{{ $modeLabel }}</span>
-                                </label>
-                            @endforeach
+                            <label class="flex items-center gap-2 p-3 rounded-xl border cursor-pointer text-xs font-bold transition"
+                                :class="reopenReviewData.decision === 'approved'
+                                    ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
+                                    : 'border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-300'">
+                                <input type="radio" name="decision" value="approved" x-model="reopenReviewData.decision" class="text-emerald-600 focus:ring-emerald-500">
+                                <span>ACC &amp; Buka Tes</span>
+                            </label>
+                            <label class="flex items-center gap-2 p-3 rounded-xl border cursor-pointer text-xs font-bold transition"
+                                :class="reopenReviewData.decision === 'rejected'
+                                    ? 'border-rose-500 bg-rose-50/70 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300'
+                                    : 'border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-300'">
+                                <input type="radio" name="decision" value="rejected" x-model="reopenReviewData.decision" class="text-rose-600 focus:ring-rose-500">
+                                <span>Tolak Pengajuan</span>
+                            </label>
                         </div>
                     </div>
 
-                    <div x-show="extendTestData.extend_mode === 'custom'" x-cloak>
-                        <label for="extend_custom_deadline" class="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1">
-                            Batas Tanggal &amp; Jam Baru (WIB) <span class="text-rose-500">*</span>
-                        </label>
-                        <input type="datetime-local" name="custom_deadline" id="extend_custom_deadline" x-model="extendTestData.custom_deadline"
-                            :required="extendTestData.extend_mode === 'custom'"
-                            class="w-full px-3 py-2 text-xs rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-gray-200 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                    <div x-show="reopenReviewData.decision === 'approved'" class="space-y-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-2">Batas Waktu Baru <span class="text-rose-500">*</span></label>
+                            <div class="grid grid-cols-2 gap-2">
+                                @foreach ([
+                                    '24h'    => '+1 Hari Kerja (24 Jam)',
+                                    '48h'    => '+2 Hari Kerja (48 Jam)',
+                                    '72h'    => '+3 Hari Kerja (72 Jam)',
+                                    'custom' => 'Pilih Tanggal Manual',
+                                ] as $modeVal => $modeLabel)
+                                    <label class="flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer text-xs font-semibold transition"
+                                        :class="reopenReviewData.extend_mode === '{{ $modeVal }}'
+                                            ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300'
+                                            : 'border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-300'">
+                                        <input type="radio" name="extend_mode" value="{{ $modeVal }}" x-model="reopenReviewData.extend_mode" class="text-amber-600 focus:ring-amber-500">
+                                        <span>{{ $modeLabel }}</span>
+                                    </label>
+                                @endforeach
+                            </div>
+                        </div>
+
+                        <div x-show="reopenReviewData.extend_mode === 'custom'" x-cloak>
+                            <label for="reopen_custom_deadline" class="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1">
+                                Batas Tanggal &amp; Jam Baru (WIB) <span class="text-rose-500">*</span>
+                            </label>
+                            <input type="datetime-local" name="custom_deadline" id="reopen_custom_deadline" x-model="reopenReviewData.custom_deadline"
+                                :required="reopenReviewData.decision === 'approved' && reopenReviewData.extend_mode === 'custom'"
+                                class="w-full px-3 py-2 text-xs rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-gray-200 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                        </div>
                     </div>
 
                     <div>
-                        <label for="extend_reason" class="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1">Alasan Perpanjangan (Opsional)</label>
-                        <input type="text" name="extend_reason" id="extend_reason" x-model="extendTestData.extend_reason" maxlength="500"
-                            placeholder="Misal: Pelamar terkendala jaringan / baru membuka email..."
-                            class="w-full px-3 py-2 text-xs rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-gray-200 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                        <label for="reopen_admin_note" class="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1">Catatan HR/Admin (Opsional)</label>
+                        <input type="text" name="admin_note" id="reopen_admin_note" x-model="reopenReviewData.admin_note" maxlength="500"
+                            placeholder="Misal: Kesempatan terakhir diberikan hingga batas waktu baru..."
+                            class="w-full px-3 py-2 text-xs rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-gray-200 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
                     </div>
 
+                    <label class="flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300 cursor-pointer select-none">
+                        <input type="hidden" name="send_email" value="0">
+                        <input type="checkbox" name="send_email" value="1" x-model="reopenReviewData.send_email" class="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500">
+                        <span>Kirim email pemberitahuan ke pelamar</span>
+                    </label>
+
                     <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-gray-100 dark:border-slate-800">
-                        <button type="button" @click="showExtendTestModal = false" class="px-4 py-2 text-xs font-semibold text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer">
+                        <button type="button" @click="showReopenReviewModal = false" class="px-4 py-2 text-xs font-semibold text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer">
                             Batal
                         </button>
-                        <button type="submit" :disabled="isSubmittingExtendTest" class="px-4 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-500 active:scale-95 rounded-xl shadow-xs transition cursor-pointer flex items-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed">
-                            <span x-text="isSubmittingExtendTest ? 'Menyimpan...' : 'Simpan Perpanjangan'"></span>
+                        <button type="submit" :disabled="isSubmittingReopenReview"
+                            :class="reopenReviewData.decision === 'rejected' ? 'bg-rose-600 hover:bg-rose-500' : 'bg-emerald-600 hover:bg-emerald-500'"
+                            class="px-4 py-2 text-xs font-bold text-white active:scale-95 rounded-xl shadow-xs transition cursor-pointer flex items-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed">
+                            <span x-text="isSubmittingReopenReview ? 'Memproses...' : (reopenReviewData.decision === 'rejected' ? 'Tolak Permintaan' : 'ACC & Buka Tes')"></span>
                         </button>
                     </div>
                 </form>

@@ -2,11 +2,14 @@
 
 namespace App\Livewire\Admin;
 
+use App\Livewire\Traits\WithTableSkeleton;
+use App\Models\ApplicantJobPreference;
+use App\Models\Role;
+use App\Models\User;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithPagination;
-use App\Models\User;
-use App\Models\ApplicantJobPreference;
-use App\Livewire\Traits\WithTableSkeleton;
 
 class CandidateTable extends Component
 {
@@ -29,7 +32,7 @@ class CandidateTable extends Component
 
     public function openDetailModal($candidateId)
     {
-        $this->selectedCandidateId = $candidateId;
+        $this->selectedCandidateId = (int) $candidateId;
         $this->showDetailModal = true;
     }
 
@@ -39,41 +42,62 @@ class CandidateTable extends Component
         $this->selectedCandidateId = null;
     }
 
-    public function render()
+    private function applyLike($query, string $column, string $term): void
     {
-        $user = auth()->user();
-        $isAdmin = $user && ($user->role_id == 1 || in_array(strtolower($user->role?->name ?? ''), ['admin', 'superadmin']));
-        $isRecruiter = !$isAdmin && ($user->role_id == 2 || strtolower($user->role?->name ?? '') === 'recruiter' || (bool) $user->is_recruiter);
-        $userDeptId = $user?->employeeProfile?->department_id;
-        $userPosId  = $user?->employeeProfile?->position_id;
-        $isDesignatedRecruiter = $user && ((bool) $user->is_recruiter && !$isAdmin && $user->role_id != 2);
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            $query->where($column, 'ILIKE', '%' . $term . '%');
+        } else {
+            $query->whereRaw("LOWER({$column}) LIKE ?", ['%' . strtolower($term) . '%']);
+        }
+    }
 
-        $candidates = User::with([
-            'applicantProfile.educations',
-            'applicantProfile.workExperiences',
-            'applicantProfile.organizations',
-            'applicantProfile.achievements',
-            'applicantProfile.certifications',
-            'applicantProfile.trainings',
-            'applicantProfile.skills',
-            'applicantProfile.socialMedias',
-            'applicantProfile.languages',
-            'applicantProfile.family',
-            'applicantProfile.jobPreference' => fn ($query) => $query->with(ApplicantJobPreference::PREF_RELATIONS),
-            'applicantProfile.jobApplications.job.company',
-            'applicantProfile.jobApplications.job.department'
-        ])
-        ->where(function ($q) {
-            $q->where('role_id', 3)
-              ->orWhereHas('role', function ($rq) {
-                  $rq->whereRaw('LOWER(name) = ?', ['applicant']);
-              })
+    private function applyOrLike($query, string $column, string $term): void
+    {
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            $query->orWhere($column, 'ILIKE', '%' . $term . '%');
+        } else {
+            $query->orWhereRaw("LOWER({$column}) LIKE ?", ['%' . strtolower($term) . '%']);
+        }
+    }
+
+    private function resolveRoleMap(): array
+    {
+        return Cache::remember('candidate_role_ids_map', 300, function () {
+            $roles = Role::select('id', 'name')->get();
+
+            $applicantIds = [3];
+            $excludedIds = [1, 2];
+
+            foreach ($roles as $role) {
+                $name = strtolower(trim((string) $role->name));
+                if ($name === 'applicant') {
+                    $applicantIds[] = (int) $role->id;
+                } elseif (in_array($name, ['admin', 'superadmin', 'recruiter'], true)) {
+                    $excludedIds[] = (int) $role->id;
+                }
+            }
+
+            return [
+                'applicant' => array_values(array_unique($applicantIds)),
+                'excluded'  => array_values(array_unique($excludedIds)),
+            ];
+        });
+    }
+
+    private function applyCandidateScope(
+        $query,
+        $user,
+        bool $isRecruiter,
+        $userPosId,
+        $userDeptId,
+        bool $isDesignatedRecruiter,
+        array $roleMap
+    ): void {
+        $query->where(function ($q) use ($roleMap) {
+            $q->whereIn('users.role_id', $roleMap['applicant'])
               ->orWhereHas('applicantProfile');
         })
-        ->whereNotIn('role_id', [1, 2])
-        ->whereDoesntHave('role', function ($rq) {
-            $rq->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(name)'), ['admin', 'superadmin', 'recruiter']);
-        })
+        ->whereNotIn('users.role_id', $roleMap['excluded'])
         ->when($isRecruiter && $user, function ($query) use ($user, $userPosId, $userDeptId, $isDesignatedRecruiter) {
             $query->whereHas('applicantProfile.jobApplications.job', function ($jq) use ($user, $userPosId, $userDeptId, $isDesignatedRecruiter) {
                 if ($isDesignatedRecruiter) {
@@ -87,28 +111,78 @@ class CandidateTable extends Component
                     $jq->where('department_id', $userDeptId);
                 }
             });
-        })
-        ->when($this->search, function ($query) {
-            $search = strtolower(trim($this->search));
-            $query->where(function ($q) use ($search) {
-                $q->whereRaw('LOWER(name) LIKE ?', ['%' . $search . '%'])
-                  ->orWhereRaw('LOWER(email) LIKE ?', ['%' . $search . '%'])
-                  ->orWhereHas('applicantProfile', function ($apq) use ($search) {
-                      $apq->whereRaw('LOWER(full_name) LIKE ?', ['%' . $search . '%'])
-                          ->orWhereRaw('LOWER(city) LIKE ?', ['%' . $search . '%'])
-                          ->orWhereRaw('LOWER(province) LIKE ?', ['%' . $search . '%'])
-                          ->orWhereRaw('LOWER(nik) LIKE ?', ['%' . $search . '%'])
-                          ->orWhereRaw('LOWER(phone) LIKE ?', ['%' . $search . '%']);
-                  });
+        });
+    }
+
+    public function render()
+    {
+        $user = auth()->user();
+        $isAdmin = $user && ($user->role_id == 1 || in_array(strtolower($user->role?->name ?? ''), ['admin', 'superadmin']));
+        $isRecruiter = !$isAdmin && $user && ($user->role_id == 2 || strtolower($user->role?->name ?? '') === 'recruiter' || (bool) $user->is_recruiter);
+        $userDeptId = $user?->employeeProfile?->department_id;
+        $userPosId  = $user?->employeeProfile?->position_id;
+        $isDesignatedRecruiter = $user && ((bool) $user->is_recruiter && !$isAdmin && $user->role_id != 2);
+        $roleMap = $this->resolveRoleMap();
+
+        $query = User::select('users.id', 'users.name', 'users.email', 'users.avatar', 'users.role_id')
+            ->with([
+                'applicantProfile' => fn ($q) => $q->select(
+                    'id', 'user_id', 'nik', 'full_name', 'phone', 'city', 'province', 'photo'
+                )->withCount('jobApplications'),
+                'applicantProfile.educations:id,profile_id,school_name,degree,major,study_program,start_year,end_year',
+            ]);
+
+        $this->applyCandidateScope($query, $user, $isRecruiter, $userPosId, $userDeptId, $isDesignatedRecruiter, $roleMap);
+
+        $searchTerm = trim((string) $this->search);
+        if ($searchTerm !== '') {
+            $query->where(function ($q) use ($searchTerm) {
+                $this->applyLike($q, 'users.name', $searchTerm);
+                $this->applyOrLike($q, 'users.email', $searchTerm);
+                $q->orWhereHas('applicantProfile', function ($apq) use ($searchTerm) {
+                    $this->applyLike($apq, 'full_name', $searchTerm);
+                    $this->applyOrLike($apq, 'city', $searchTerm);
+                    $this->applyOrLike($apq, 'province', $searchTerm);
+                    $this->applyOrLike($apq, 'nik', $searchTerm);
+                    $this->applyOrLike($apq, 'phone', $searchTerm);
+                });
             });
-        })
-        ->orderBy('id', 'desc')
-        ->paginate($this->perPage);
+        }
+
+        $candidates = $query->orderBy('users.id', 'desc')
+            ->paginate($this->perPage);
+
+        $selectedCandidate = null;
+        if ($this->showDetailModal && $this->selectedCandidateId) {
+            $detailQuery = User::with([
+                'applicantProfile.educations',
+                'applicantProfile.workExperiences',
+                'applicantProfile.organizations',
+                'applicantProfile.achievements',
+                'applicantProfile.certifications',
+                'applicantProfile.trainings',
+                'applicantProfile.skills',
+                'applicantProfile.socialMedias',
+                'applicantProfile.languages',
+                'applicantProfile.family',
+                'applicantProfile.jobPreference' => fn ($q) => $q->with(ApplicantJobPreference::PREF_RELATIONS),
+                'applicantProfile.jobApplications.job.company',
+                'applicantProfile.jobApplications.job.department',
+            ]);
+
+            $this->applyCandidateScope($detailQuery, $user, $isRecruiter, $userPosId, $userDeptId, $isDesignatedRecruiter, $roleMap);
+            $selectedCandidate = $detailQuery->find($this->selectedCandidateId);
+
+            if ($selectedCandidate && $selectedCandidate->applicantProfile) {
+                $selectedCandidate->applicantProfile->setRelation('user', $selectedCandidate);
+            }
+        }
 
         return view('livewire.admin.candidates.table', [
-            'candidates' => $candidates,
-            'isAdmin' => $isAdmin,
-            'isRecruiter' => $isRecruiter
+            'candidates'        => $candidates,
+            'selectedCandidate' => $selectedCandidate,
+            'isAdmin'           => $isAdmin,
+            'isRecruiter'       => $isRecruiter,
         ]);
     }
 }

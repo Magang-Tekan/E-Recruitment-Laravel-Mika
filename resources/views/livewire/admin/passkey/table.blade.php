@@ -165,20 +165,24 @@
                         <option value="10">10 per hal</option>
                         <option value="25">25 per hal</option>
                         <option value="50">50 per hal</option>
+                        <option value="100">100 per hal</option>
+                        <option value="250">250 per hal</option>
+                        <option value="500">500 per hal</option>
                     </select>
                 </div>
             </div>
         </div>
 
         <!-- Table -->
-        <div class="overflow-x-auto rounded-xl border border-gray-100 dark:border-slate-800">
+        <div class="relative overflow-x-auto rounded-xl border border-gray-100 dark:border-slate-800">
+            <x-table-loading-overlay target="search, filterStatus, perPage, previousPage, nextPage, gotoPage" />
             <table class="w-full text-left border-collapse text-xs">
                 <thead>
                     <tr class="border-b border-gray-200 dark:border-slate-800 bg-gray-50/70 dark:bg-slate-800/60 text-gray-500 dark:text-slate-400 uppercase tracking-wider font-semibold">
                         <th class="px-5 py-3.5">Perusahaan</th>
                         <th class="px-5 py-3.5">Lokasi</th>
                         <th class="px-5 py-3.5">Status Passkey Registrasi</th>
-                        <th class="px-5 py-3.5 text-right">Aksi</th>
+                        <th class="px-5 py-3.5 text-center">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-slate-800 text-gray-700 dark:text-slate-300">

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin;
 
+use Livewire\Attributes\Renderless;
 use Livewire\Component;
 use Livewire\WithPagination;
 use App\Models\TestAttempt;
@@ -9,6 +10,7 @@ use App\Models\JobApplication;
 use App\Models\Company;
 use App\Models\Job;
 use App\Models\Test;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use App\Services\AspectEvaluationService;
 use App\Livewire\Traits\WithTableSkeleton;
@@ -54,8 +56,11 @@ class TestEvaluationTable extends Component
         $this->resetPage();
     }
 
-    public function updatingStatus()
+    public function updatingStatus($value = null)
     {
+        if ($value === 'unfinished_expired') {
+            $this->viewMode = 'by_applicant';
+        }
         $this->resetPage();
     }
 
@@ -87,16 +92,214 @@ class TestEvaluationTable extends Component
         $this->resetPage();
     }
 
-    public function render()
+    /**
+     * Muat detail satu sesi tes beserta jawaban dan analisis aspek hanya saat modal evaluasi dibuka.
+     */
+    #[Renderless]
+    public function getAttemptDetailPayload(int $attemptId): array
+    {
+        [$user, $isAdmin, $isRecruiter, $userDeptId, $userPosId, $isDesignatedRecruiter] = $this->resolveUserAccessContext();
+        abort_unless($isAdmin || $isRecruiter, 403);
+
+        $attempt = TestAttempt::with([
+            'jobApplication.applicantProfile.user',
+            'jobApplication.job',
+            'jobApplication.testRecruiter',
+            'jobApplication.testAdmin',
+            'test.category',
+            'answers.question.options',
+            'answers.question.subCategory',
+            'answers.option',
+            'answers.reviewer',
+            'discTestResult.discProfile',
+            'papiTestResult',
+        ])->findOrFail($attemptId);
+
+        if (!$isAdmin && $isRecruiter && $user) {
+            $job = $attempt->jobApplication?->job;
+            $jobReviewerId = $job?->reviewer_id;
+            $jobDeptId     = $job?->department_id ?? $attempt->test?->department_id;
+            $jobPosId      = $job?->position_id;
+
+            if ($isDesignatedRecruiter) {
+                $hasAccess = ($jobReviewerId && $jobReviewerId == $user->id)
+                    || ($userPosId && $jobPosId && $jobPosId == $userPosId);
+            } else {
+                $hasAccess = ($jobReviewerId && $jobReviewerId == $user->id)
+                    || ($userDeptId && $jobDeptId && $jobDeptId == $userDeptId)
+                    || ($user->role_id == 2 && !$userDeptId);
+            }
+
+            abort_unless($hasAccess, 403);
+        }
+
+        $attempt->aspect_evaluation = AspectEvaluationService::calculateAspects($attempt);
+
+        return $attempt->toArray();
+    }
+
+    private function resolveUserAccessContext(): array
     {
         $user = auth()->user();
         $isAdmin = $user && ($user->role_id == 1 || in_array(strtolower($user->role?->name ?? ''), ['admin', 'superadmin']));
-        $isRecruiter = !$isAdmin && ($user->role_id == 2 || strtolower($user->role?->name ?? '') === 'recruiter' || (bool) $user->is_recruiter);
+        $isRecruiter = !$isAdmin && $user && ($user->role_id == 2 || strtolower($user->role?->name ?? '') === 'recruiter' || (bool) $user->is_recruiter);
         $userDeptId = $user?->employeeProfile?->department_id;
         $userPosId  = $user?->employeeProfile?->position_id;
         $isDesignatedRecruiter = $user && ((bool) $user->is_recruiter && !$isAdmin && $user->role_id != 2);
 
-        $companiesQuery = Company::orderBy('name', 'asc');
+        return [$user, $isAdmin, $isRecruiter, $userDeptId, $userPosId, $isDesignatedRecruiter];
+    }
+
+    private function applyLike($query, string $column, string $term): void
+    {
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            $query->where($column, 'ILIKE', '%' . $term . '%');
+        } else {
+            $query->whereRaw("LOWER({$column}) LIKE ?", ['%' . strtolower($term) . '%']);
+        }
+    }
+
+    private function applyOrLike($query, string $column, string $term): void
+    {
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            $query->orWhere($column, 'ILIKE', '%' . $term . '%');
+        } else {
+            $query->orWhereRaw("LOWER({$column}) LIKE ?", ['%' . strtolower($term) . '%']);
+        }
+    }
+
+    /**
+     * Terapkan query pencarian lintas nama, NIK, email, lowongan, dan judul tes.
+     */
+    private function applySearchFilter($query, string $search, bool $isAttemptQuery): void
+    {
+        $term = trim($search);
+        if ($term === '') {
+            return;
+        }
+
+        $profileRelation = $isAttemptQuery ? 'jobApplication.applicantProfile' : 'applicantProfile';
+        $jobRelation     = $isAttemptQuery ? 'jobApplication.job' : 'job';
+        $testRelation    = $isAttemptQuery ? 'test' : 'testAttempts.test';
+
+        $query->where(function ($q) use ($term, $profileRelation, $jobRelation, $testRelation) {
+            $q->whereHas($profileRelation, function ($p) use ($term) {
+                $this->applyLike($p, 'full_name', $term);
+                $this->applyOrLike($p, 'nik', $term);
+                $p->orWhereHas('user', function ($uq) use ($term) {
+                    $this->applyLike($uq, 'email', $term);
+                });
+            })
+            ->orWhereHas($jobRelation, function ($j) use ($term) {
+                $this->applyLike($j, 'title', $term);
+            })
+            ->orWhereHas($testRelation, function ($t) use ($term) {
+                $this->applyLike($t, 'title', $term);
+            });
+        });
+    }
+
+    /**
+     * Terapkan filter keyword psikotes (DISC / PAPI) pada query Test.
+     */
+    private function applyTestKeywordMatch($query, array $keywords): void
+    {
+        $query->where(function ($t) use ($keywords) {
+            foreach ($keywords as $idx => $kw) {
+                if ($idx === 0) {
+                    $this->applyLike($t, 'title', $kw);
+                } else {
+                    $this->applyOrLike($t, 'title', $kw);
+                }
+            }
+        });
+    }
+
+    /**
+     * Tambahkan subquery boolean ringan pada TestAttempt agar tabel tidak perlu memuat ribuan baris answers.
+     */
+    private function applyAttemptTableFlags($query)
+    {
+        return $query->with([
+            'test:id,title,category_id,passing_score',
+            'test.category:id,name',
+            'discTestResult:id,test_attempt_id,disc_profiles_id',
+            'discTestResult.discProfile:id,pattern_code,title',
+            'papiTestResult:id,test_attempt_id,is_valid',
+        ])->withExists([
+            'answers as has_unreviewed_essay' => function ($aq) {
+                $aq->whereNull('reviewed_by')
+                   ->whereHas('question', fn ($qq) => $qq->where('question_type', 'essay'));
+            },
+            'answers as has_papi_answer' => function ($aq) {
+                $aq->whereHas('question', fn ($qq) => $qq->where('question_type', 'papi_kostick'));
+            },
+            'answers as has_disc_answer' => function ($aq) {
+                $aq->where(function ($sub) {
+                    $sub->whereIn('answer_type', ['most', 'least'])
+                        ->orWhereHas('question', fn ($qq) => $qq->where('question_type', 'disc'));
+                });
+            },
+        ]);
+    }
+
+    /**
+     * Filter lamaran yang masih memiliki kewajiban tes belum tuntas (baik masih Reviewed maupun sudah auto-fail lewat tenggat).
+     */
+    private function applyUnfinishedOrExpiredFilter($query): void
+    {
+        $query->where(function ($q) {
+            $q->whereRaw("LOWER(TRIM(COALESCE(status, ''))) = 'reviewed'")
+              ->orWhereNotNull('test_expired_failed_at');
+        })->whereHas('job.tests', function ($jtq) {
+            $jtq->whereRaw("NOT EXISTS (
+                SELECT 1 FROM test_attempts ta
+                WHERE ta.job_application_id = job_applications.id
+                  AND ta.test_id = tests.id
+                  AND ta.attempt_type = 'applicant'
+                  AND ta.status IN ('completed', 'passed', 'failed')
+            )");
+        });
+    }
+
+    /**
+     * Batasi query lamaran sesuai hak akses Recruiter yang sedang login.
+     */
+    private function applyRecruiterApplicationScope($query, $user, $userPosId, $userDeptId, bool $isDesignatedRecruiter, bool $isRecruiter): void
+    {
+        $query->when($isRecruiter && $user, function ($q) use ($user, $userPosId, $userDeptId, $isDesignatedRecruiter) {
+            $q->where(function ($sq) use ($user, $userPosId, $userDeptId, $isDesignatedRecruiter) {
+                $sq->whereHas('job', function ($jq) use ($user, $userPosId, $userDeptId, $isDesignatedRecruiter) {
+                    if ($isDesignatedRecruiter) {
+                        $jq->where(function ($ssq) use ($user, $userPosId) {
+                            $ssq->where('reviewer_id', $user->id);
+                            if ($userPosId) {
+                                $ssq->orWhere('position_id', $userPosId);
+                            }
+                        });
+                    } elseif ($userDeptId) {
+                        $jq->where('department_id', $userDeptId);
+                    }
+                });
+                if (!$isDesignatedRecruiter && $userDeptId) {
+                    $sq->orWhereHas('testAttempts.test', function ($tq) use ($userDeptId) {
+                        $tq->where('department_id', $userDeptId);
+                    });
+                }
+            });
+        });
+    }
+
+    public function render()
+    {
+        // Jalankan sinkronisasi tenggat kadaluwarsa maksimal 1x per 60 detik agar search/filter/pagination tidak terbebani.
+        if (Cache::add('sync_expired_test_failures_lock', true, 60)) {
+            JobApplication::syncExpiredTestFailures();
+        }
+
+        [$user, $isAdmin, $isRecruiter, $userDeptId, $userPosId, $isDesignatedRecruiter] = $this->resolveUserAccessContext();
+
+        $companiesQuery = Company::select('id', 'name')->orderBy('name', 'asc');
         if ($isRecruiter && $user) {
             $companiesQuery->whereHas('jobs', function ($jq) use ($user, $userPosId, $userDeptId, $isDesignatedRecruiter) {
                 if ($isDesignatedRecruiter) {
@@ -113,7 +316,7 @@ class TestEvaluationTable extends Component
         }
         $companies = $companiesQuery->get();
 
-        $jobsQuery = Job::with('company')->orderBy('title', 'asc');
+        $jobsQuery = Job::select('id', 'title', 'company_id')->with('company:id,name')->orderBy('title', 'asc');
         if ($isRecruiter && $user) {
             $jobsQuery->where(function ($sq) use ($user, $userPosId, $userDeptId, $isDesignatedRecruiter) {
                 if ($isDesignatedRecruiter) {
@@ -131,76 +334,44 @@ class TestEvaluationTable extends Component
         }
         $jobs = $jobsQuery->get();
 
-        $tests = Test::where(function ($q) {
+        $tests = Test::select('id', 'title')->where(function ($q) {
             $q->where('test_type', 'recruitment')
               ->orWhereNull('test_type');
         })->orderBy('title', 'asc')->get();
 
+        $unfinishedExpiredCountQuery = JobApplication::query();
+        $this->applyRecruiterApplicationScope($unfinishedExpiredCountQuery, $user, $userPosId, $userDeptId, $isDesignatedRecruiter, $isRecruiter);
+        $this->applyUnfinishedOrExpiredFilter($unfinishedExpiredCountQuery);
+        $unfinishedExpiredCount = $unfinishedExpiredCountQuery->count();
+
         if ($this->viewMode === 'by_applicant') {
             $appQuery = JobApplication::with([
-                'applicantProfile.user',
-                'job.company',
-                'job.department',
-                'testRecruiter',
-                'testAdmin',
+                'applicantProfile:id,user_id,full_name,nik,photo',
+                'applicantProfile.user:id,email,avatar',
+                'job:id,title,company_id,department_id',
+                'job.company:id,name',
+                'job.department:id,name',
+                'job.tests:id',
                 'testAttempts' => function ($tq) {
-                    $tq->where('attempt_type', 'applicant')
-                       ->with([
-                           'test.category',
-                           'discTestResult.discProfile',
-                           'papiTestResult',
-                           'answers.question.options',
-                           'answers.question.subCategory',
-                           'answers.option',
-                           'answers.reviewer',
-                       ])
-                       ->orderBy('id', 'asc');
-                }
-            ])
-            ->whereHas('testAttempts', function ($tq) {
-                $tq->where('attempt_type', 'applicant');
-            })
-            ->when($isRecruiter && $user, function ($q) use ($user, $userPosId, $userDeptId, $isDesignatedRecruiter) {
-                $q->where(function ($sq) use ($user, $userPosId, $userDeptId, $isDesignatedRecruiter) {
-                    $sq->whereHas('job', function ($jq) use ($user, $userPosId, $userDeptId, $isDesignatedRecruiter) {
-                        if ($isDesignatedRecruiter) {
-                            $jq->where(function ($ssq) use ($user, $userPosId) {
-                                $ssq->where('reviewer_id', $user->id);
-                                if ($userPosId) {
-                                    $ssq->orWhere('position_id', $userPosId);
-                                }
-                            });
-                        } elseif ($userDeptId) {
-                            $jq->where('department_id', $userDeptId);
-                        }
-                    });
-                    if (!$isDesignatedRecruiter && $userDeptId) {
-                        $sq->orWhereHas('testAttempts.test', function ($tq) use ($userDeptId) {
-                            $tq->where('department_id', $userDeptId);
-                        });
-                    }
-                });
-            });
+                    $tq->select([
+                        'id', 'job_application_id', 'test_id', 'attempt_type',
+                        'started_at', 'finished_at', 'duration',
+                        'objective_score', 'essay_score', 'total_score', 'status',
+                    ])->where('attempt_type', 'applicant');
+                    $this->applyAttemptTableFlags($tq)->orderBy('id', 'asc');
+                },
+            ]);
 
-            // Search Filter
-            if (!empty($this->search)) {
-                $search = strtolower(trim($this->search));
-                $appQuery->where(function ($q) use ($search) {
-                    $q->whereHas('applicantProfile', function ($p) use ($search) {
-                        $p->whereRaw('LOWER(full_name) LIKE ?', ['%' . $search . '%'])
-                          ->orWhereRaw('LOWER(nik) LIKE ?', ['%' . $search . '%'])
-                          ->orWhereHas('user', function ($uq) use ($search) {
-                              $uq->whereRaw('LOWER(email) LIKE ?', ['%' . $search . '%']);
-                          });
-                    })
-                    ->orWhereHas('job', function ($j) use ($search) {
-                        $j->whereRaw('LOWER(title) LIKE ?', ['%' . $search . '%']);
-                    })
-                    ->orWhereHas('testAttempts.test', function ($t) use ($search) {
-                        $t->whereRaw('LOWER(title) LIKE ?', ['%' . $search . '%']);
-                    });
+            if ($this->status === 'unfinished_expired') {
+                $this->applyUnfinishedOrExpiredFilter($appQuery);
+            } else {
+                $appQuery->whereHas('testAttempts', function ($tq) {
+                    $tq->where('attempt_type', 'applicant');
                 });
             }
+
+            $this->applyRecruiterApplicationScope($appQuery, $user, $userPosId, $userDeptId, $isDesignatedRecruiter, $isRecruiter);
+            $this->applySearchFilter($appQuery, (string) $this->search, false);
 
             // Filter Perusahaan
             if (!empty($this->companyId)) {
@@ -211,7 +382,7 @@ class TestEvaluationTable extends Component
 
             // Filter Lowongan
             if (!empty($this->jobId)) {
-                $appQuery->where('job_id', $this->jobId);
+                $appQuery->where('job_applications.job_id', $this->jobId);
             }
 
             // Filter Paket Ujian
@@ -224,10 +395,9 @@ class TestEvaluationTable extends Component
             // Filter Status Ujian / Approval
             if (!empty($this->status)) {
                 if ($this->status === 'needs_grading') {
-                    $appQuery->whereHas('testAttempts.answers.question', function ($q) {
-                        $q->where('question_type', 'essay');
-                    })->whereHas('testAttempts.answers', function ($a) {
-                        $a->whereNull('reviewed_by');
+                    $appQuery->whereHas('testAttempts.answers', function ($a) {
+                        $a->whereNull('reviewed_by')
+                          ->whereHas('question', fn ($q) => $q->where('question_type', 'essay'));
                     });
                 } elseif ($this->status === 'waiting_hr') {
                     $appQuery->where('test_recruiter_approval', 'approved')
@@ -253,30 +423,18 @@ class TestEvaluationTable extends Component
                 } elseif ($this->status === 'disc') {
                     $appQuery->whereHas('testAttempts', function ($tq) {
                         $tq->whereHas('discTestResult')
-                           ->orWhereHas('test', function ($t) {
-                               $t->whereRaw('LOWER(title) LIKE ?', ['%disc%'])
-                                 ->orWhereRaw('LOWER(title) LIKE ?', ['%personality%']);
-                           });
+                           ->orWhereHas('test', fn ($t) => $this->applyTestKeywordMatch($t, ['disc', 'personality']));
                     });
                 } elseif ($this->status === 'papi') {
                     $appQuery->whereHas('testAttempts', function ($tq) {
                         $tq->whereHas('papiTestResult')
-                           ->orWhereHas('test', function ($t) {
-                               $t->whereRaw('LOWER(title) LIKE ?', ['%papi%'])
-                                 ->orWhereRaw('LOWER(title) LIKE ?', ['%kostick%']);
-                           });
+                           ->orWhereHas('test', fn ($t) => $this->applyTestKeywordMatch($t, ['papi', 'kostick']));
                     });
                 } elseif ($this->status === 'psychometric') {
                     $appQuery->whereHas('testAttempts', function ($tq) {
                         $tq->whereHas('discTestResult')
                            ->orWhereHas('papiTestResult')
-                           ->orWhereHas('test', function ($t) {
-                               $t->whereRaw('LOWER(title) LIKE ?', ['%disc%'])
-                                 ->orWhereRaw('LOWER(title) LIKE ?', ['%papi%'])
-                                 ->orWhereRaw('LOWER(title) LIKE ?', ['%kostick%'])
-                                 ->orWhereRaw('LOWER(title) LIKE ?', ['%personality%'])
-                                 ->orWhereRaw('LOWER(title) LIKE ?', ['%kepribadian%']);
-                           });
+                           ->orWhereHas('test', fn ($t) => $this->applyTestKeywordMatch($t, ['disc', 'papi', 'kostick', 'personality', 'kepribadian']));
                     });
                 } elseif ($this->status === 'in_progress') {
                     $appQuery->whereHas('testAttempts', function ($q) {
@@ -287,45 +445,33 @@ class TestEvaluationTable extends Component
 
             // Sorting
             if ($this->sortField === 'applicant') {
-                $appQuery->join('applicant_profile', 'job_applications.profile_id', '=', 'applicant_profile.id')
+                $appQuery->leftJoin('applicant_profile', 'job_applications.profile_id', '=', 'applicant_profile.id')
                          ->orderBy('applicant_profile.full_name', $this->sortDirection)
                          ->select('job_applications.*');
             } elseif ($this->sortField === 'status') {
-                $appQuery->orderBy('status', $this->sortDirection);
+                $appQuery->orderBy('job_applications.status', $this->sortDirection);
             } else {
-                $appQuery->orderBy('id', $this->sortDirection);
+                $appQuery->orderBy('job_applications.id', $this->sortDirection);
             }
 
             $applications = $appQuery->paginate($this->perPage);
-
-            // Hitung Nilai per Aspek untuk semua attempts di halaman ini
-            $allAttempts = collect();
-            foreach ($applications->getCollection() as $appItem) {
-                foreach ($appItem->testAttempts as $attItem) {
-                    $attItem->setRelation('jobApplication', $appItem);
-                }
-                $allAttempts = $allAttempts->concat($appItem->testAttempts);
-            }
-            if ($allAttempts->isNotEmpty()) {
-                AspectEvaluationService::attachToAttempts($allAttempts);
-            }
-
-            $attempts = $applications; // Agar kompatibel dengan variabel paginasi jika dibutuhkan
+            $attempts = $applications;
         } else {
-            $query = TestAttempt::with([
-                'jobApplication.applicantProfile.user',
-                'jobApplication.job.company',
-                'jobApplication.testRecruiter',
-                'jobApplication.testAdmin',
-                'test.category',
-                'answers.question.options',
-                'answers.question.subCategory',
-                'answers.option',
-                'answers.reviewer',
-                'discTestResult.discProfile',
-                'papiTestResult',
-            ])
-            ->where('attempt_type', 'applicant')
+            $query = TestAttempt::select([
+                'test_attempts.id', 'test_attempts.job_application_id', 'test_attempts.test_id',
+                'test_attempts.attempt_type', 'test_attempts.started_at', 'test_attempts.finished_at',
+                'test_attempts.duration', 'test_attempts.objective_score', 'test_attempts.essay_score',
+                'test_attempts.total_score', 'test_attempts.status',
+            ])->with([
+                'jobApplication.applicantProfile:id,user_id,full_name,nik,photo',
+                'jobApplication.applicantProfile.user:id,email,avatar',
+                'jobApplication.job:id,title,company_id,department_id',
+                'jobApplication.job.company:id,name',
+                'jobApplication.job.tests:id',
+                'jobApplication.testAttempts:id,job_application_id,test_id,status',
+            ]);
+            $this->applyAttemptTableFlags($query)
+            ->where('test_attempts.attempt_type', 'applicant')
             ->when($isRecruiter && $user, function ($q) use ($user, $userPosId, $userDeptId, $isDesignatedRecruiter) {
                 $q->where(function ($sq) use ($user, $userPosId, $userDeptId, $isDesignatedRecruiter) {
                     $sq->whereHas('jobApplication.job', function ($jq) use ($user, $userPosId, $userDeptId, $isDesignatedRecruiter) {
@@ -348,25 +494,7 @@ class TestEvaluationTable extends Component
                 });
             });
 
-            // Search Filter
-            if (!empty($this->search)) {
-                $search = strtolower(trim($this->search));
-                $query->where(function ($q) use ($search) {
-                    $q->whereHas('jobApplication.applicantProfile', function ($p) use ($search) {
-                        $p->whereRaw('LOWER(full_name) LIKE ?', ['%' . $search . '%'])
-                          ->orWhereRaw('LOWER(nik) LIKE ?', ['%' . $search . '%'])
-                          ->orWhereHas('user', function ($uq) use ($search) {
-                              $uq->whereRaw('LOWER(email) LIKE ?', ['%' . $search . '%']);
-                          });
-                    })
-                    ->orWhereHas('test', function ($t) use ($search) {
-                        $t->whereRaw('LOWER(title) LIKE ?', ['%' . $search . '%']);
-                    })
-                    ->orWhereHas('jobApplication.job', function ($j) use ($search) {
-                        $j->whereRaw('LOWER(title) LIKE ?', ['%' . $search . '%']);
-                    });
-                });
-            }
+            $this->applySearchFilter($query, (string) $this->search, true);
 
             // Filter Perusahaan
             if (!empty($this->companyId)) {
@@ -384,25 +512,22 @@ class TestEvaluationTable extends Component
 
             // Filter Paket Ujian
             if (!empty($this->testId)) {
-                $query->where('test_id', $this->testId);
+                $query->where('test_attempts.test_id', $this->testId);
             }
 
             // Filter Status Ujian / Hasil Evaluasi
             if (!empty($this->status)) {
                 if ($this->status === 'needs_grading') {
-                    $query->whereHas('answers.question', function ($q) {
-                        $q->where('question_type', 'essay');
-                    })->whereHas('answers', function ($a) {
-                        $a->whereNull('reviewed_by');
+                    $query->whereHas('answers', function ($a) {
+                        $a->whereNull('reviewed_by')
+                          ->whereHas('question', fn ($q) => $q->where('question_type', 'essay'));
                     });
                 } elseif ($this->status === 'waiting_hr') {
-                    // Menunggu persetujuan HR (Teknis sudah disetujui / esai >= KKM)
                     $query->whereHas('jobApplication', function ($jq) {
                         $jq->where('test_recruiter_approval', 'approved')
                            ->where('test_admin_approval', '!=', 'approved');
                     });
                 } elseif ($this->status === 'double_approved') {
-                    // Double Approved (Kedua pihak setuju atau status Shortlisted / Interview / Accepted)
                     $query->whereHas('jobApplication', function ($jq) {
                         $jq->where(function ($sub) {
                             $sub->where(function ($s) {
@@ -412,11 +537,10 @@ class TestEvaluationTable extends Component
                         });
                     });
                 } elseif ($this->status === 'passed') {
-                    $query->where('status', 'passed');
+                    $query->where('test_attempts.status', 'passed');
                 } elseif ($this->status === 'failed') {
-                    // Gagal Tes / Ditolak (tanpa mencampurkan yang Shortlisted/Interview/Accepted)
                     $query->where(function ($q) {
-                        $q->where('status', 'failed')
+                        $q->where('test_attempts.status', 'failed')
                           ->orWhereHas('jobApplication', function ($jq) {
                               $jq->where('status', 'Rejected');
                           });
@@ -429,40 +553,25 @@ class TestEvaluationTable extends Component
                           });
                     });
                 } elseif ($this->status === 'disc') {
-                    // Khusus Tes Kepribadian DISC
                     $query->where(function ($q) {
                         $q->whereHas('discTestResult')
-                          ->orWhereHas('test', function ($t) {
-                              $t->whereRaw('LOWER(title) LIKE ?', ['%disc%'])
-                                ->orWhereRaw('LOWER(title) LIKE ?', ['%personality%']);
-                          });
+                          ->orWhereHas('test', fn ($t) => $this->applyTestKeywordMatch($t, ['disc', 'personality']));
                     });
                 } elseif ($this->status === 'papi') {
-                    // Khusus Tes Kepribadian PAPI Kostick
                     $query->where(function ($q) {
                         $q->whereHas('papiTestResult')
-                          ->orWhereHas('test', function ($t) {
-                              $t->whereRaw('LOWER(title) LIKE ?', ['%papi%'])
-                                ->orWhereRaw('LOWER(title) LIKE ?', ['%kostick%']);
-                          });
+                          ->orWhereHas('test', fn ($t) => $this->applyTestKeywordMatch($t, ['papi', 'kostick']));
                     });
                 } elseif ($this->status === 'psychometric') {
-                    // Semua Psikotes (DISC & PAPI)
                     $query->where(function ($q) {
                         $q->whereHas('discTestResult')
                           ->orWhereHas('papiTestResult')
-                          ->orWhereHas('test', function ($t) {
-                              $t->whereRaw('LOWER(title) LIKE ?', ['%disc%'])
-                                ->orWhereRaw('LOWER(title) LIKE ?', ['%papi%'])
-                                ->orWhereRaw('LOWER(title) LIKE ?', ['%kostick%'])
-                                ->orWhereRaw('LOWER(title) LIKE ?', ['%personality%'])
-                                ->orWhereRaw('LOWER(title) LIKE ?', ['%kepribadian%']);
-                          });
+                          ->orWhereHas('test', fn ($t) => $this->applyTestKeywordMatch($t, ['disc', 'papi', 'kostick', 'personality', 'kepribadian']));
                     });
                 } elseif ($this->status === 'in_progress') {
-                    $query->where('status', 'in_progress');
+                    $query->where('test_attempts.status', 'in_progress');
                 } else {
-                    $query->where('status', $this->status);
+                    $query->where('test_attempts.status', $this->status);
                 }
             }
 
@@ -481,28 +590,26 @@ class TestEvaluationTable extends Component
 
             // Sorting
             if ($this->sortField === 'applicant') {
-                $query->join('job_applications', 'test_attempts.job_application_id', '=', 'job_applications.id')
-                      ->join('applicant_profile', 'job_applications.profile_id', '=', 'applicant_profile.id')
+                $query->leftJoin('job_applications', 'test_attempts.job_application_id', '=', 'job_applications.id')
+                      ->leftJoin('applicant_profile', 'job_applications.profile_id', '=', 'applicant_profile.id')
                       ->orderBy('applicant_profile.full_name', $this->sortDirection)
                       ->select('test_attempts.*');
             } elseif ($this->sortField === 'score') {
-                $query->orderBy('total_score', $this->sortDirection);
+                $query->orderBy('test_attempts.total_score', $this->sortDirection);
             } elseif ($this->sortField === 'started_at') {
-                $query->orderBy('started_at', $this->sortDirection);
+                $query->orderBy('test_attempts.started_at', $this->sortDirection);
             } elseif ($this->sortField === 'status') {
-                $query->orderBy('status', $this->sortDirection);
+                $query->orderBy('test_attempts.status', $this->sortDirection);
             } else {
-                $query->orderBy('id', $this->sortDirection);
+                $query->orderBy('test_attempts.id', $this->sortDirection);
             }
 
             $attempts = $query->paginate($this->perPage);
-
-            // Hitung Nilai per Aspek sekali untuk seluruh baris halaman ini (satu query soal).
-            AspectEvaluationService::attachToAttempts($attempts->getCollection());
         }
 
         return view('livewire.admin.test-evaluation.table', [
             'viewMode'              => $this->viewMode,
+            'perPage'               => $this->perPage,
             'applications'          => $applications ?? null,
             'attempts'              => $attempts,
             'companies'             => $companies,
@@ -515,6 +622,7 @@ class TestEvaluationTable extends Component
             'status'                => $this->status,
             'sortField'             => $this->sortField,
             'sortDirection'         => $this->sortDirection,
+            'unfinishedExpiredCount' => $unfinishedExpiredCount,
             'isDesignatedRecruiter' => $isDesignatedRecruiter,
             'assignedJobsCount'     => ($isDesignatedRecruiter && $user) ? Job::where(function ($sq) use ($user, $userPosId) {
                 $sq->where('reviewer_id', $user->id);

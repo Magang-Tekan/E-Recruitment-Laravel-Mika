@@ -20,13 +20,13 @@
     </div>
 
     <!-- Alert Notifikasi Flash Message -->
-    @if (session('withdraw_success'))
+    @if (session('withdraw_success') || session('reopen_success'))
         <div class="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-[#93F514] flex items-center justify-between shadow-xs">
             <div class="flex items-center gap-3">
                 <svg class="w-5 h-5 text-emerald-600 dark:text-[#93F514] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
                 </svg>
-                <span class="text-xs font-semibold">{{ session('withdraw_success') }}</span>
+                <span class="text-xs font-semibold">{{ session('withdraw_success') ?? session('reopen_success') }}</span>
             </div>
             <button @click="$el.parentElement.remove()" class="text-emerald-500 hover:text-emerald-700 dark:hover:text-emerald-300">
                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -811,6 +811,66 @@
                             </div>
                         @endif
                     </div>
+                @elseif ($app->isExpiredFailed())
+                    @php
+                        $reopenStatus = $app->test_reopen_status ?? 'none';
+                        $failedWib = $app->test_deadline_at ? $app->test_deadline_at->copy()->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i') . ' WIB' : null;
+                    @endphp
+                    <div class="rounded-2xl p-3.5 sm:p-4 border border-rose-200/90 dark:border-rose-900/60 border-l-4 border-l-rose-500 bg-rose-50/50 dark:bg-rose-950/20 space-y-2.5">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                            <div class="space-y-0.5 min-w-0">
+                                <p class="text-xs font-bold text-rose-800 dark:text-rose-300">
+                                    {{ __('Gugur Otomatis: Batas Waktu Tes Online Terlewat') }}
+                                </p>
+                                <p class="text-[11px] text-slate-600 dark:text-slate-300">
+                                    @if ($failedWib)
+                                        {{ __('Tenggat pengerjaan berakhir pada :deadline.', ['deadline' => $failedWib]) }}
+                                    @else
+                                        {{ __('Lamaran gugur karena belum menyelesaikan tes sebelum batas waktu berakhir.') }}
+                                    @endif
+                                </p>
+                            </div>
+
+                            @if ($app->canRequestTestReopen())
+                                <button type="button" wire:click="openReopenModal({{ $app->id }})"
+                                    class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold shadow-xs transition active:scale-95 shrink-0 cursor-pointer">
+                                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                    </svg>
+                                    <span>{{ __('Ajukan Ulang Tes') }}</span>
+                                </button>
+                            @elseif ($reopenStatus === 'pending')
+                                <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 text-[11px] font-bold shrink-0">
+                                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
+                                    <span>{{ __('Menunggu Persetujuan HR/Admin') }}</span>
+                                </span>
+                            @elseif ($reopenStatus === 'rejected')
+                                <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-[11px] font-bold shrink-0">
+                                    {{ __('Pengajuan Ulang Ditolak') }}
+                                </span>
+                            @endif
+                        </div>
+
+                        @if ($reopenStatus === 'pending' && $app->test_reopen_reason)
+                            <div class="text-[11px] text-amber-800 dark:text-amber-200 bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/40 rounded-xl px-3 py-2">
+                                <strong>{{ __('Alasan Anda:') }}</strong> {{ $app->test_reopen_reason }}
+                            </div>
+                        @elseif ($reopenStatus === 'rejected' && $app->test_reopen_admin_note)
+                            <div class="text-[11px] text-rose-700 dark:text-rose-300 bg-rose-100/70 dark:bg-rose-950/40 border border-rose-200/70 dark:border-rose-900/40 rounded-xl px-3 py-2">
+                                <strong>{{ __('Catatan HR/Admin:') }}</strong> {{ $app->test_reopen_admin_note }}
+                            </div>
+                        @elseif ($reopenStatus === 'approved')
+                            <p class="text-[11px] text-rose-600 dark:text-rose-400 font-medium">
+                                {{ __('Kesempatan tes ulang yang telah disetujui juga telah melewati batas waktu (maksimal pengajuan 1 kali telah digunakan).') }}
+                            </p>
+                        @elseif ($reopenStatus === 'none' && !$app->canRequestTestReopen())
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                                {{ __('Opsi pengajuan tes ulang tidak tersedia (batas waktu pengajuan berakhir atau lowongan sudah ditutup).') }}
+                            </p>
+                        @endif
+                    </div>
                 @endif
 
                 <!-- Bottom Row: Notes & Detail Button -->
@@ -1355,6 +1415,75 @@
                                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                                 </svg>
                                 <span>{{ __('Ya, Batalkan Lamaran') }}</span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    <!-- Request Test Reopen Modal -->
+    @if ($showReopenModal)
+        <div class="fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title-reopen" role="dialog" aria-modal="true">
+            <div class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs transition-opacity" wire:click="closeReopenModal"></div>
+
+            <div class="flex min-h-full items-center justify-center p-4 text-center sm:p-0">
+                <div class="relative transform overflow-hidden rounded-2xl bg-white dark:bg-[#0D1527] text-left shadow-2xl transition-all sm:my-8 w-full sm:max-w-md border border-slate-200/80 dark:border-[#1D2E54]">
+                    <div class="px-6 pt-6 pb-4 border-b border-slate-100 dark:border-[#1D2E54]/60 flex items-center justify-between">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                </svg>
+                            </div>
+                            <div>
+                                <h3 class="text-base font-bold text-slate-900 dark:text-white" id="modal-title-reopen">
+                                    {{ __('Ajukan Pembukaan Ulang Tes') }}
+                                </h3>
+                                <p class="text-xs text-slate-500 dark:text-[#93A5C9] font-medium">
+                                    {{ $reopenJobTitle }}
+                                </p>
+                            </div>
+                        </div>
+                        <button type="button" wire:click="closeReopenModal" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition">
+                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+
+                    <form wire:submit.prevent="submitTestReopen">
+                        <div class="p-6 space-y-4">
+                            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                                {{ __('Anda hanya dapat mengajukan pembukaan ulang tes maksimal 1 kali. Pengajuan akan ditinjau terlebih dahulu oleh HR/Admin sebelum akses tes dibuka kembali.') }}
+                            </p>
+
+                            <div class="space-y-1.5">
+                                <label for="reopenReason" class="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                                    {{ __('Alasan Keterlambatan / Kendala') }} <span class="text-rose-500">*</span>
+                                </label>
+                                <textarea id="reopenReason" wire:model.defer="reopenReason" rows="3" required minlength="10" maxlength="500"
+                                    class="w-full text-xs rounded-xl border border-slate-200 dark:border-[#1D2E54] bg-slate-50 dark:bg-[#14203A] text-slate-900 dark:text-white p-3 focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition resize-none placeholder-slate-400 dark:placeholder-slate-500"
+                                    placeholder="{{ __('Tuliskan kendala Anda secara jelas (minimal 10 karakter)...') }}"></textarea>
+                                @error('reopenReason')
+                                    <p class="text-[11px] text-rose-500 font-medium">{{ $message }}</p>
+                                @enderror
+                            </div>
+                        </div>
+
+                        <div class="px-6 py-4 bg-slate-50 dark:bg-[#14203A]/50 border-t border-slate-200/80 dark:border-[#1D2E54] flex items-center justify-end gap-2.5">
+                            <button type="button" wire:click="closeReopenModal"
+                                class="px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-[#0D1527] border border-slate-200 dark:border-[#1D2E54] hover:bg-slate-100 dark:hover:bg-[#14203A] rounded-xl transition">
+                                {{ __('Batal') }}
+                            </button>
+                            <button type="submit"
+                                class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-500 active:scale-95 rounded-xl transition shadow-xs cursor-pointer">
+                                <svg wire:loading wire:target="submitTestReopen" class="animate-spin -ml-1 mr-1 h-3.5 w-3.5 text-white" fill="none" viewBox="0 0 24 24">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                </svg>
+                                <span>{{ __('Kirim Pengajuan') }}</span>
                             </button>
                         </div>
                     </form>

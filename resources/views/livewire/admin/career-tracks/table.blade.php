@@ -201,16 +201,7 @@
     <div class="relative bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
         
         <!-- Livewire Loading Overlay -->
-        <div wire:loading wire:target="search, previousPage, nextPage, gotoPage"
-            class="absolute inset-0 bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] flex items-center justify-center z-10 transition">
-            <div class="flex items-center gap-2.5 px-4 py-2.5 bg-slate-900/90 dark:bg-slate-800/90 text-white rounded-xl shadow-xl text-xs font-semibold">
-                <svg class="animate-spin w-4 h-4 text-emerald-400" fill="none" viewBox="0 0 24 24">
-                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                </svg>
-                <span>Memuat data...</span>
-            </div>
-        </div>
+        <x-table-loading-overlay target="search, toggleActive, previousPage, nextPage, gotoPage" spinner-class="text-emerald-600 dark:text-emerald-400" />
 
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
@@ -222,7 +213,7 @@
                         <th class="px-5 py-3.5">Kartu Belakang</th>
                         <th class="px-5 py-3.5 w-44">Tombol CTA</th>
                         <th class="px-5 py-3.5 w-28 text-center">Status</th>
-                        <th class="px-5 py-3.5 w-24 text-right">Aksi</th>
+                        <th class="px-5 py-3.5 w-24 text-center">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-slate-800/60 text-gray-700 dark:text-slate-300">

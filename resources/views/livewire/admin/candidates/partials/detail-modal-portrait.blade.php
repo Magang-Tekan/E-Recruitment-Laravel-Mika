@@ -1,6 +1,7 @@
-{{-- Detail Candidate Modal (Portrait Document View - Pre-rendered Blade with Alpine ID Switch) --}}
-@foreach ($candidates as $modalCandidate)
+{{-- Detail Candidate Modal (Portrait Document View - Lazy Loaded per Candidate) --}}
+@if (!empty($showDetailModal) && !empty($selectedCandidate))
     @php
+        $modalCandidate = $selectedCandidate;
         $prof = $modalCandidate->applicantProfile;
         $fam = $prof?->family;
         $pref = $prof?->jobPreference;
@@ -20,37 +21,21 @@
         $candidateName = $prof?->full_name ?? $modalCandidate->name;
     @endphp
 
-    <div x-show="activeCandidateModal === {{ $modalCandidate->id }}" 
-         x-cloak 
-         class="fixed inset-0 z-50 overflow-y-auto" 
-         aria-labelledby="modal-title-candidate-{{ $modalCandidate->id }}" 
-         role="dialog" 
+    <div class="fixed inset-0 z-50 overflow-y-auto"
+         aria-labelledby="modal-title-candidate-{{ $modalCandidate->id }}"
+         role="dialog"
          aria-modal="true"
-         @keydown.escape.window="if (activeCandidateModal === {{ $modalCandidate->id }}) activeCandidateModal = null">
-        
+         @keydown.escape.window="$wire.closeDetailModal()">
+
         {{-- Backdrop --}}
-        <div x-show="activeCandidateModal === {{ $modalCandidate->id }}" 
-            x-transition:enter="ease-out duration-300" 
-            x-transition:enter-start="opacity-0" 
-            x-transition:enter-end="opacity-100" 
-            x-transition:leave="ease-in duration-200" 
-            x-transition:leave-start="opacity-100" 
-            x-transition:leave-end="opacity-0" 
-            @click="activeCandidateModal = null" 
+        <div wire:click="closeDetailModal"
             class="fixed inset-0 transition-opacity bg-gray-900/60 dark:bg-black/75 backdrop-blur-sm"></div>
 
         {{-- Centered Modal Wrapper --}}
         <div class="fixed inset-0 z-10 overflow-y-auto flex items-center justify-center p-2 sm:p-4 md:p-6 pointer-events-none">
-            
+
             {{-- Modal Dialog Container: Portrait Optimized (max-w-4xl) --}}
-            <div x-show="activeCandidateModal === {{ $modalCandidate->id }}" 
-                x-transition:enter="ease-out duration-300" 
-                x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95" 
-                x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100" 
-                x-transition:leave="ease-in duration-200" 
-                x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100" 
-                x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95" 
-                class="pointer-events-auto relative w-full sm:max-w-4xl bg-slate-100 dark:bg-[#070b14] rounded-2xl sm:rounded-3xl text-left overflow-hidden shadow-2xl border border-gray-200 dark:border-slate-800 max-h-[92vh] flex flex-col transform transition-all">
+            <div class="pointer-events-auto relative w-full sm:max-w-4xl bg-slate-100 dark:bg-[#070b14] rounded-2xl sm:rounded-3xl text-left overflow-hidden shadow-2xl border border-gray-200 dark:border-slate-800 max-h-[92vh] flex flex-col transform transition-all">
                 
                 {{-- 1. Top Sticky Toolbar --}}
                 <div class="px-4 sm:px-6 py-3 bg-white/95 dark:bg-[#0d1527]/95 backdrop-blur-md border-b border-gray-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 z-20">
@@ -75,7 +60,7 @@
                             <span>Unduh PDF</span>
                         </a> --}}
                         {{-- Close Button --}}
-                        <button @click="activeCandidateModal = null" class="p-1.5 rounded-xl text-gray-400 hover:text-gray-600 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-800 transition shrink-0 cursor-pointer" title="Tutup Modal">
+                        <button type="button" wire:click="closeDetailModal" class="p-1.5 rounded-xl text-gray-400 hover:text-gray-600 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-800 transition shrink-0 cursor-pointer" title="Tutup Modal">
                             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                             </svg>
@@ -1302,7 +1287,7 @@
                     </div>
 
                     <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
-                        <button type="button" @click="activeCandidateModal = null" 
+                        <button type="button" wire:click="closeDetailModal"
                             class="px-4 py-2 bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 text-gray-700 dark:text-slate-200 text-xs font-semibold rounded-xl transition cursor-pointer">
                             Tutup
                         </button>
@@ -1330,4 +1315,4 @@
             </div>
         </div>
     </div>
-@endforeach
+@endif

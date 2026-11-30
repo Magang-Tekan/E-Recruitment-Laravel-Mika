@@ -19,16 +19,29 @@ class Setting extends Model
     protected const CACHE_TTL = 86400;
 
     /**
+     * Per-request in-memory cache to prevent repeated DB cache lookups in table loops.
+     *
+     * @var array<string, mixed>
+     */
+    protected static array $requestCache = [];
+
+    /**
      * Get a setting value by key with optional fallback.
      */
     public static function get(string $key, mixed $default = null): mixed
     {
-        return Cache::remember('app_setting_' . $key, self::CACHE_TTL, function () use ($key, $default) {
+        if (array_key_exists($key, self::$requestCache)) {
+            return self::$requestCache[$key];
+        }
+
+        $value = Cache::remember('app_setting_' . $key, self::CACHE_TTL, function () use ($key, $default) {
             $record = static::where('key', $key)->first();
             return ($record !== null && $record->value !== null && $record->value !== '')
                 ? $record->value
                 : $default;
         });
+
+        return self::$requestCache[$key] = $value;
     }
 
     /**
@@ -36,6 +49,7 @@ class Setting extends Model
      */
     public static function set(string $key, mixed $value, ?string $description = null): static
     {
+        unset(self::$requestCache[$key]);
         Cache::forget('app_setting_' . $key);
 
         $attributes = ['value' => $value];
@@ -54,6 +68,7 @@ class Setting extends Model
      */
     public static function forget(string $key): bool
     {
+        unset(self::$requestCache[$key]);
         Cache::forget('app_setting_' . $key);
         return (bool) static::where('key', $key)->delete();
     }

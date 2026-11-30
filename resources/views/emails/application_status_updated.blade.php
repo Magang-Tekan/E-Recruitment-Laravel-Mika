@@ -241,8 +241,12 @@
             'Reviewed' => [
                 'border_color' => '#2563eb',
                 'bg_color'     => '#eff6ff',
-                'title'        => 'Pemberitahuan: Lolos Seleksi Berkas & Undangan Ujian Online',
-                'desc'         => 'Berdasarkan hasil penelaahan kualifikasi terhadap berkas lamaran yang Anda ajukan, kami menyampaikan bahwa berkas Anda resmi dinyatakan <strong style="color: #1d4ed8;">Lolos Seleksi Berkas</strong>. Anda kami undang untuk melanjutkan ke tahapan <strong style="color: #1d4ed8;">Ujian Seleksi Online</strong>.'
+                'title'        => ($application->test_reopen_status ?? 'none') === 'approved'
+                    ? 'Pengajuan Tes Ulang Disetujui & Undangan Ujian Online'
+                    : 'Pemberitahuan: Lolos Seleksi Berkas & Undangan Ujian Online',
+                'desc'         => (($application->test_reopen_status ?? 'none') === 'approved'
+                    ? 'Pengajuan pembukaan ulang tes online Anda telah <strong style="color: #1d4ed8;">disetujui oleh HR/Admin</strong>. Anda kini dapat kembali melanjutkan tahapan <strong style="color: #1d4ed8;">Ujian Seleksi Online</strong>.'
+                    : 'Berdasarkan hasil penelaahan kualifikasi terhadap berkas lamaran yang Anda ajukan, kami menyampaikan bahwa berkas Anda resmi dinyatakan <strong style="color: #1d4ed8;">Lolos Seleksi Berkas</strong>. Anda kami undang untuk melanjutkan ke tahapan <strong style="color: #1d4ed8;">Ujian Seleksi Online</strong>.')
                     . ($testDeadlineText
                         ? '<br><br>Mohon segera mengerjakan ujian online dalam waktu <strong style="color: #1d4ed8;">' . $effectiveDeadlineDays . ' hari kerja (' . $effectiveDeadlineDays . ' x 24 jam kerja)</strong> agar proses seleksi Anda dapat lebih cepat kami tinjau. Akses pengerjaan ujian akan ditutup otomatis pada <strong style="color: #0f172a;">' . e($testDeadlineText) . '</strong> (tetap dapat dikerjakan 24 jam termasuk akhir pekan sebelum batas waktu tersebut).'
                         : ''),
@@ -280,10 +284,18 @@
             'Rejected' => [
                 'border_color' => '#dc2626',
                 'bg_color'     => '#fef2f2',
-                'title'        => 'Informasi Perkembangan Seleksi Lamaran',
-                'desc'         => 'Setelah melalui proses pertimbangan yang mendalam terhadap seluruh berkas kandidat yang masuk, saat ini kualifikasi Anda <strong style="color: #b91c1c;">belum sesuai</strong> dengan kebutuhan posisi ini. Kami sangat mengapresiasi waktu dan minat yang telah Anda berikan, serta akan tetap menyimpan profil Anda untuk peluang yang sesuai di masa mendatang.',
-                'btn_text'     => 'Lihat Lowongan Lainnya',
-                'btn_url'      => route('jobs.index'),
+                'title'        => $application->test_expired_failed_at !== null
+                    ? (($application->test_reopen_status ?? 'none') === 'rejected'
+                        ? 'Pemberitahuan: Pengajuan Tes Ulang Ditolak'
+                        : 'Pemberitahuan: Batas Waktu Tes Online Telah Berakhir')
+                    : 'Informasi Perkembangan Seleksi Lamaran',
+                'desc'         => $application->test_expired_failed_at !== null
+                    ? (($application->test_reopen_status ?? 'none') === 'rejected'
+                        ? 'Pengajuan pembukaan ulang tes online Anda untuk posisi ini <strong style="color: #b91c1c;">belum dapat disetujui</strong> oleh tim HR/Admin. Status lamaran dinyatakan final dan tidak dapat dilanjutkan ke tahap berikutnya.'
+                        : 'Lamaran Anda dinyatakan <strong style="color: #b91c1c;">gugur otomatis</strong> karena pengerjaan tes online tidak diselesaikan hingga batas waktu yang ditentukan' . ($testDeadlineText ? ' (<strong style="color: #0f172a;">' . e($testDeadlineText) . '</strong>)' : '') . '. Apabila Anda mengalami kendala yang wajar, Anda dapat mengajukan permintaan pembukaan ulang tes (maksimal 1 kali) melalui menu <strong>Riwayat Lamaran</strong> untuk ditinjau oleh HR/Admin.')
+                    : 'Setelah melalui proses pertimbangan yang mendalam terhadap seluruh berkas kandidat yang masuk, saat ini kualifikasi Anda <strong style="color: #b91c1c;">belum sesuai</strong> dengan kebutuhan posisi ini. Kami sangat mengapresiasi waktu dan minat yang telah Anda berikan, serta akan tetap menyimpan profil Anda untuk peluang yang sesuai di masa mendatang.',
+                'btn_text'     => $application->test_expired_failed_at !== null ? 'Buka Riwayat Lamaran' : 'Lihat Lowongan Lainnya',
+                'btn_url'      => $application->test_expired_failed_at !== null ? route('profile', ['tab' => 'riwayat']) : route('jobs.index'),
                 'has_exam'     => false,
             ],
             default => [

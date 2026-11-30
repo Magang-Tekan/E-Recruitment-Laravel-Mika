@@ -125,7 +125,8 @@
             </button>
         </div>
 
-        <div class="divide-y divide-gray-100 dark:divide-slate-800">
+        <div class="relative divide-y divide-gray-100 dark:divide-slate-800">
+            <x-table-loading-overlay target="moveUp, moveDown, toggleActive" />
             @forelse ($steps as $step)
                 @php
                     $stepHighlights = is_array($step->highlights) ? $step->highlights : [];

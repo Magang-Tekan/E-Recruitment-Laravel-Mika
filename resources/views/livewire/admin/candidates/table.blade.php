@@ -4,7 +4,7 @@
     $pdfUrlPrefix = ($isRecruiter && !$isAdmin) ? url('/recruiter/candidates') : url('/admin/candidates');
 @endphp
 
-<div class="space-y-6" x-data="{ activeCandidateModal: null }">
+<div class="space-y-6">
     <!-- Header & Filter Section -->
     <div
         class="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 overflow-hidden shadow-sm rounded-2xl p-6">
@@ -35,13 +35,15 @@
         class="relative bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
         
         <!-- Livewire Loading Overlay -->
-        <div wire:loading wire:target="search, previousPage, nextPage, gotoPage" class="absolute inset-0 bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] flex items-center justify-center z-10 transition">
-            <div class="flex items-center gap-2.5 px-4 py-2.5 bg-slate-900/90 dark:bg-slate-800/90 text-white rounded-xl shadow-xl text-xs font-semibold">
-                <svg class="animate-spin w-4 h-4 text-indigo-400" fill="none" viewBox="0 0 24 24">
+        <x-table-loading-overlay target="search, perPage, previousPage, nextPage, gotoPage" />
+        <!-- Lazy Detail Modal Loading Overlay -->
+        <div wire:loading.flex wire:target="openDetailModal" class="fixed inset-0 bg-slate-900/20 dark:bg-slate-950/60 backdrop-blur-[1px] items-center justify-center z-[90]">
+            <div class="flex items-center gap-2.5 px-4 py-2.5 bg-white/95 dark:bg-slate-800/95 text-slate-800 dark:text-slate-100 border border-gray-200 dark:border-slate-700 rounded-xl shadow-lg dark:shadow-2xl text-xs font-semibold">
+                <svg class="animate-spin w-4 h-4 text-indigo-600 dark:text-indigo-400" fill="none" viewBox="0 0 24 24">
                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                 </svg>
-                <span>Memuat data...</span>
+                <span>Membuka profil kandidat...</span>
             </div>
         </div>
 
@@ -54,16 +56,20 @@
                         <th class="px-6 py-4">Kontak & Lokasi</th>
                         <th class="px-6 py-4">Pendidikan Terakhir</th>
                         <th class="px-6 py-4">Total Lamaran</th>
-                        <th class="px-6 py-4 text-right">Aksi</th>
+                        <th class="px-6 py-4 text-center">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-slate-800/60 text-gray-700 dark:text-slate-300">
                     @forelse ($candidates as $candidate)
                         @php
                             $profile = $candidate->applicantProfile;
-                            $latestEdu = $profile?->educations?->sortByDesc('end_year')->first();
-                            $appCount = $profile?->jobApplications?->count() ?? 0;
-                            $photoUrl = $profile?->photo_url ?? $candidate->avatar_url;
+                            $eduSummary = $profile?->resolveEducationSummary() ?? ['graduated' => null, 'ongoing' => null];
+                            $graduatedEdu = $eduSummary['graduated'];
+                            $ongoingEdu = $eduSummary['ongoing'];
+                            $appCount = $profile?->job_applications_count ?? 0;
+                            $photoUrl = $profile?->photo
+                                ? (\Illuminate\Support\Str::startsWith($profile->photo, ['http://', 'https://']) ? $profile->photo : asset('storage/' . $profile->photo))
+                                : $candidate->avatar_url;
                             $candidateName = $profile?->full_name ?? $candidate->name;
                             $candidateInitials = strtoupper(substr($candidateName, 0, 2));
                         @endphp
@@ -102,18 +108,44 @@
                             </td>
 
                             <td class="px-6 py-4">
-                                @if ($latestEdu)
+                                @if ($graduatedEdu)
                                     <span class="font-semibold text-gray-800 dark:text-slate-200 block">
-                                        {{ $latestEdu->degree ?? '' }}
-                                        @if($latestEdu->major && $latestEdu->major !== '-')
-                                            - {{ $latestEdu->major }}
+                                        {{ $graduatedEdu->degree ?? '' }}
+                                        @if($graduatedEdu->major && $graduatedEdu->major !== '-')
+                                            - {{ $graduatedEdu->major }}
                                         @endif
-                                        @if($latestEdu->study_program && $latestEdu->study_program !== $latestEdu->major)
-                                            <span class="text-xs font-normal text-gray-500 dark:text-slate-400">({{ $latestEdu->study_program }})</span>
+                                        @if($graduatedEdu->study_program && $graduatedEdu->study_program !== $graduatedEdu->major)
+                                            <span class="text-xs font-normal text-gray-500 dark:text-slate-400">({{ $graduatedEdu->study_program }})</span>
                                         @endif
                                     </span>
-                                    <span
-                                        class="text-[11px] text-gray-500 dark:text-slate-400 block">{{ $latestEdu->school_name ?? ($latestEdu->institution_name ?? '-') }}</span>
+                                    <span class="text-[11px] text-gray-500 dark:text-slate-400 block">
+                                        {{ $graduatedEdu->school_name ?? ($graduatedEdu->institution_name ?? '-') }}
+                                        @if($graduatedEdu->end_year)
+                                            (Lulus {{ $graduatedEdu->end_year }})
+                                        @endif
+                                    </span>
+                                    @if ($ongoingEdu)
+                                        <span class="mt-1 inline-block px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                                            Sedang Studi: {{ $ongoingEdu->degree ?? '' }} - {{ $ongoingEdu->school_name ?? ($ongoingEdu->institution_name ?? '-') }} ({{ $ongoingEdu->start_year }}–{{ $ongoingEdu->end_year ? 'Est. ' . $ongoingEdu->end_year : 'Sekarang' }})
+                                        </span>
+                                    @endif
+                                @elseif ($ongoingEdu)
+                                    <span class="font-semibold text-gray-800 dark:text-slate-200 block">
+                                        {{ $ongoingEdu->degree ?? '' }}
+                                        @if($ongoingEdu->major && $ongoingEdu->major !== '-')
+                                            - {{ $ongoingEdu->major }}
+                                        @endif
+                                        @if($ongoingEdu->study_program && $ongoingEdu->study_program !== $ongoingEdu->major)
+                                            <span class="text-xs font-normal text-gray-500 dark:text-slate-400">({{ $ongoingEdu->study_program }})</span>
+                                        @endif
+                                    </span>
+                                    <span class="text-[11px] text-gray-500 dark:text-slate-400 block">
+                                        {{ $ongoingEdu->school_name ?? ($ongoingEdu->institution_name ?? '-') }}
+                                        ({{ $ongoingEdu->start_year }}–{{ $ongoingEdu->end_year ? 'Est. ' . $ongoingEdu->end_year : 'Sekarang' }})
+                                    </span>
+                                    <span class="mt-1 inline-block px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                                        Masih Studi / Belum Lulus
+                                    </span>
                                 @else
                                     <span class="text-gray-400 dark:text-slate-500 italic">Belum diisi</span>
                                 @endif
@@ -127,8 +159,8 @@
                             </td>
 
                             <td class="px-6 py-4 text-right">
-                                <button type="button" @click="activeCandidateModal = {{ $candidate->id }}"
-                                    class="px-3.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-600 dark:text-indigo-400 font-semibold transition text-xs inline-flex items-center gap-1.5 cursor-pointer" title="Lihat Profil Lengkap">
+                                <button type="button" wire:click="openDetailModal({{ $candidate->id }})" wire:loading.attr="disabled" wire:target="openDetailModal"
+                                    class="px-3.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-600 dark:text-indigo-400 font-semibold transition text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50" title="Lihat Profil Lengkap">
                                     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
@@ -164,6 +196,8 @@
                         <option value="25">25</option>
                         <option value="50">50</option>
                         <option value="100">100</option>
+                        <option value="250">250</option>
+                        <option value="500">500</option>
                     </select>
                     <span class="text-xs text-gray-500 dark:text-slate-400">data per halaman</span>
                 </div>
