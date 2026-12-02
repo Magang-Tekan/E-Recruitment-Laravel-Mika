@@ -26,12 +26,7 @@
                 isAutoSubmitting: false,
                 autoSubmitTimeout: null,
                 isGracePeriod: true,
-                packages: [
-                    { id: 1, name: 'PAKET 1', questions: 100, duration: 240, passPct: 61, minCorrect: 61 },
-                    { id: 2, name: 'PAKET 2', questions: 75, duration: 180, passPct: 61, minCorrect: 46 },
-                    { id: 3, name: 'PAKET 3', questions: 50, duration: 120, passPct: 61, minCorrect: 31 },
-                    { id: 4, name: 'PAKET 4', questions: 25, duration: 60, passPct: 61, minCorrect: 16 }
-                ],
+                packages: @json($alpinePackages),
                 showCalc: false,
                 showNotes: false,
                 showExcel: false,
@@ -1116,9 +1111,14 @@
                     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
                         <!-- Sisi Kiri: Paket Ujian Cards (5 cols) -->
                         <div class="lg:col-span-5 flex flex-col justify-between space-y-3">
-                            <span class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider block">
-                                Paket Ujian
-                            </span>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider block">
+                                    Paket Ujian
+                                </span>
+                                <span x-show="!selectedPkg" x-cloak class="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                                    Wajib pilih salah satu
+                                </span>
+                            </div>
                             <div class="grid grid-cols-2 gap-3 flex-1">
                                 <template x-for="pkg in packages" :key="pkg.id">
                                     <button type="button" @click="selectedPkg = pkg.id; $wire.set('selectedPkg', pkg.id)"
@@ -1153,25 +1153,27 @@
                                         </svg>
                                         <span>Kartu Ujian</span>
                                     </h3>
-                                    <span class="text-xs font-black tracking-widest text-amber-400 font-mono" x-text="packages.find(p => p.id === selectedPkg)?.name">PAKET 1</span>
+                                    <span class="text-xs font-black tracking-widest font-mono"
+                                        :class="selectedPkg ? 'text-amber-400' : 'text-amber-300/80'"
+                                        x-text="packages.find(p => p.id === selectedPkg)?.name || 'BELUM DIPILIH'">BELUM DIPILIH</span>
                                 </div>
 
                                 <!-- 3 Kolom Indikator Soal, Waktu, Lulus -->
                                 <div class="grid grid-cols-3 gap-4 pt-4 text-center divide-x divide-gray-800">
                                     <div>
                                         <span class="block text-[10px] font-bold uppercase tracking-wider text-gray-400">Soal</span>
-                                        <div class="text-2xl sm:text-3xl font-black text-white mt-0.5" x-text="packages.find(p => p.id === selectedPkg)?.questions">100</div>
-                                        <span class="text-[11px] text-gray-400">pilihan ganda</span>
+                                        <div class="text-2xl sm:text-3xl font-black text-white mt-0.5" x-text="packages.find(p => p.id === selectedPkg)?.questions ?? '-'">-</div>
+                                        <span class="text-[11px] text-gray-400" x-text="selectedPkg ? 'pilihan ganda' : 'pilih paket'">pilih paket</span>
                                     </div>
                                     <div>
                                         <span class="block text-[10px] font-bold uppercase tracking-wider text-gray-400">Waktu</span>
-                                        <div class="text-2xl sm:text-3xl font-black text-white mt-0.5" x-text="packages.find(p => p.id === selectedPkg)?.duration">240</div>
+                                        <div class="text-2xl sm:text-3xl font-black text-white mt-0.5" x-text="packages.find(p => p.id === selectedPkg)?.duration ?? '-'">-</div>
                                         <span class="text-[11px] text-gray-400">menit</span>
                                     </div>
                                     <div>
                                         <span class="block text-[10px] font-bold uppercase tracking-wider text-gray-400">Lulus</span>
-                                        <div class="text-2xl sm:text-3xl font-black text-emerald-400 mt-0.5" x-text="'≥' + (packages.find(p => p.id === selectedPkg)?.passPct || 61) + '%'">≥61%</div>
-                                        <span class="text-[11px] text-gray-400" x-text="'min. ' + (packages.find(p => p.id === selectedPkg)?.minCorrect || 61) + ' benar'">min. 61 benar</span>
+                                        <div class="text-2xl sm:text-3xl font-black text-emerald-400 mt-0.5" x-text="selectedPkg ? ('≥' + (packages.find(p => p.id === selectedPkg)?.passPct || 61) + '%') : '-'">-</div>
+                                        <span class="text-[11px] text-gray-400" x-text="selectedPkg ? ('min. ' + (packages.find(p => p.id === selectedPkg)?.minCorrect || 61) + ' benar') : 'pilih paket'">pilih paket</span>
                                     </div>
                                 </div>
                             </div>
@@ -1354,29 +1356,41 @@ tab/jendela, atau mengambil tangkapan layar (PrintScreen/Snipping Tool) dihitung
                 </ul>
             </div>
 
-            <div class="flex items-center justify-between pt-4 border-t border-gray-100 dark:border-gray-700">
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-gray-100 dark:border-gray-700">
                 <a href="{{ route('employee.dashboard') }}"
                     class="px-4 py-2 text-xs font-medium text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition">
                     &larr; Kembali ke Dashboard
                 </a>
-                <button type="button" @click="startGracePeriod(2); requestFullscreen()" wire:click="startTest(selectedPkg)" wire:loading.attr="disabled" wire:target="startTest"
-                    class="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 disabled:cursor-not-allowed text-white text-xs font-medium rounded-lg transition shadow-xs cursor-pointer">
-                    <svg wire:loading wire:target="startTest" class="animate-spin w-4 h-4 text-white" fill="none"
-                        viewBox="0 0 24 24">
-                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor"
-                            stroke-width="4"></circle>
-                        <path class="opacity-75" fill="currentColor"
-                            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z">
-                        </path>
-                    </svg>
-                    <span wire:loading.remove wire:target="startTest">Mulai Ujian</span>
-                    <span wire:loading wire:target="startTest">Menyimpan & Memulai...</span>
-                    <svg wire:loading.remove wire:target="startTest" class="w-4 h-4" fill="none"
-                        viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                            d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                    </svg>
-                </button>
+                <div class="flex flex-col items-end gap-1.5">
+                    @if ($this->isFatTest())
+                        <span x-show="!selectedPkg" x-cloak class="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                            Pilih paket jumlah soal &amp; waktu terlebih dahulu
+                        </span>
+                    @endif
+                    <button type="button"
+                        @click="if ({{ $this->isFatTest() ? 'true' : 'false' }} && !selectedPkg) return; startGracePeriod(2); requestFullscreen()"
+                        wire:click="startTest(selectedPkg)"
+                        wire:loading.attr="disabled"
+                        wire:target="startTest"
+                        :disabled="{{ $this->isFatTest() ? '!selectedPkg' : 'false' }}"
+                        class="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-medium rounded-lg transition shadow-xs cursor-pointer">
+                        <svg wire:loading wire:target="startTest" class="animate-spin w-4 h-4 text-white" fill="none"
+                            viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor"
+                                stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor"
+                                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z">
+                            </path>
+                        </svg>
+                        <span wire:loading.remove wire:target="startTest">Mulai Ujian</span>
+                        <span wire:loading wire:target="startTest">Menyimpan & Memulai...</span>
+                        <svg wire:loading.remove wire:target="startTest" class="w-4 h-4" fill="none"
+                            viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                        </svg>
+                    </button>
+                </div>
             </div>
         </div>
     @endif

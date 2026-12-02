@@ -20,6 +20,7 @@ class EmployeeTestTable extends Component
     public $departmentId = '';
     public $categoryId = '';
     public $targetEmployeeType = '';
+    public $statusFilter = '';
     public $perPage = 10;
 
     public function updatingSearch()
@@ -48,6 +49,11 @@ class EmployeeTestTable extends Component
         $this->resetPage();
     }
 
+    public function updatingStatusFilter()
+    {
+        $this->resetPage();
+    }
+
     public function updatingPerPage()
     {
         $this->resetPage();
@@ -60,7 +66,26 @@ class EmployeeTestTable extends Component
         $this->departmentId = '';
         $this->categoryId = '';
         $this->targetEmployeeType = '';
+        $this->statusFilter = '';
         $this->resetPage();
+    }
+
+    public function toggleActive(int $id): void
+    {
+        $user = auth()->user();
+        $isAdmin = $user && ($user->role_id == 1 || in_array(strtolower($user->role?->name ?? ''), ['admin', 'superadmin']));
+        abort_unless($isAdmin, 403);
+
+        $test = Test::where('test_type', 'employee')->findOrFail($id);
+        $test->is_active = ! (bool) $test->is_active;
+        $test->save();
+
+        session()->flash(
+            'update',
+            $test->is_active
+                ? "Paket asesmen '{$test->title}' berhasil diaktifkan."
+                : "Paket asesmen '{$test->title}' berhasil dinonaktifkan."
+        );
     }
 
     public function render()
@@ -112,6 +137,13 @@ class EmployeeTestTable extends Component
             ->when($this->targetEmployeeType, function ($query) {
                 $query->where('target_employee_type', $this->targetEmployeeType);
             })
+            ->when($this->statusFilter !== '', function ($query) {
+                if ($this->statusFilter === 'active') {
+                    $query->where('is_active', true);
+                } elseif ($this->statusFilter === 'inactive') {
+                    $query->where('is_active', false);
+                }
+            })
             ->orderBy('id', 'desc')
             ->paginate($this->perPage);
 
@@ -122,6 +154,7 @@ class EmployeeTestTable extends Component
             'filterDepartments' => $filterDepartments,
             'categories' => $categories,
             'allQuestions' => $allQuestions,
+            'fatPackageCatalog' => Test::fatPackageCatalog(),
         ]);
     }
 }

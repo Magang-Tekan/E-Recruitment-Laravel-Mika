@@ -38,27 +38,20 @@ class EmployeeOnlineTest extends Component
     public $currentPage = 0;       // Indeks halaman saat ini (0-based)
     public $questionsPerPage = 1;  // Jumlah soal per halaman
 
-    // Paket Soal CBT (Khususnya Standar Tes FAT)
-    public $selectedPkg = 1;
+    // Paket Soal CBT (Khususnya Standar Tes FAT - default belum dipilih agar peserta memilih sendiri)
+    public $selectedPkg = null;
 
     // Modal Konfirmasi Selesai Ujian
     public $showConfirmModal = false;
 
     public function isFatTest(): bool
     {
-        $cat = strtolower($this->test->category?->name ?? '');
-        $title = strtolower($this->test->title ?? '');
-        return str_contains($cat, 'fat') || str_contains($title, 'fat');
+        return $this->test?->isFatTest() ?? false;
     }
 
     public function getPackageDefinitions(): array
     {
-        return [
-            1 => ['id' => 1, 'name' => 'PAKET 1', 'questions' => 100, 'duration' => 240, 'pass_pct' => 61, 'min_correct' => 61],
-            2 => ['id' => 2, 'name' => 'PAKET 2', 'questions' => 75,  'duration' => 180, 'pass_pct' => 61, 'min_correct' => 46],
-            3 => ['id' => 3, 'name' => 'PAKET 3', 'questions' => 50,  'duration' => 120, 'pass_pct' => 61, 'min_correct' => 31],
-            4 => ['id' => 4, 'name' => 'PAKET 4', 'questions' => 25,  'duration' => 60,  'pass_pct' => 61, 'min_correct' => 16],
-        ];
+        return $this->test?->resolveEnabledPackages() ?? \App\Models\Test::fatPackageCatalog();
     }
 
     /**
@@ -188,6 +181,11 @@ class EmployeeOnlineTest extends Component
             ->latest('id')
             ->first();
 
+        if (!$existingAttempt && $this->test->is_active === false) {
+            session()->flash('error', 'Paket asesmen ini sedang dinonaktifkan oleh HR/Admin.');
+            return redirect()->route('employee.dashboard');
+        }
+
         if ($existingAttempt) {
             $this->attempt = $existingAttempt;
             $this->attemptId = $existingAttempt->id;
@@ -213,7 +211,7 @@ class EmployeeOnlineTest extends Component
                 $this->loadQuestionsAndAnswers();
             } elseif ($existingAttempt->status === 'in_progress') {
                 // Hitung sisa waktu
-                $this->selectedPkg = $existingAttempt->package_id ?: 1;
+                $this->selectedPkg = $existingAttempt->package_id ?: null;
                 $durationSec = ($existingAttempt->duration_minutes ?: ($this->test->duration_minutes ?: 60)) * 60;
                 $elapsedSec = Carbon::parse($existingAttempt->started_at)->diffInSeconds(now());
                 $remaining = $durationSec - $elapsedSec;
@@ -226,6 +224,12 @@ class EmployeeOnlineTest extends Component
                     $this->timeRemainingSeconds = (int) $remaining;
                     $this->testState = 'taking';
                 }
+            }
+        } elseif ($this->isFatTest()) {
+            $enabledPackages = $this->getPackageDefinitions();
+            if (count($enabledPackages) === 1) {
+                $onlyPkg = reset($enabledPackages);
+                $this->selectedPkg = (int) $onlyPkg['id'];
             }
         }
     }
@@ -306,6 +310,13 @@ class EmployeeOnlineTest extends Component
             }
 
             // Bersihkan attempt kosong jika ada sebelum membuat attempt baru
+            $this->test->refresh();
+            if ($this->test->is_active === false) {
+                DB::rollBack();
+                session()->flash('error', 'Paket asesmen ini sedang dinonaktifkan oleh HR/Admin.');
+                return redirect()->route('employee.dashboard');
+            }
+
             TestAttempt::where('user_id', $user->id)
                 ->where('test_id', $this->test->id)
                 ->where('attempt_type', 'employee')
@@ -339,9 +350,15 @@ class EmployeeOnlineTest extends Component
             // Tentukan jumlah soal dan durasi berdasarkan paket yang dipilih (FAT) atau pengaturan standar ujian
             $isFat = $this->isFatTest();
             $packages = $this->getPackageDefinitions();
-            $pkg = $packages[$this->selectedPkg] ?? $packages[1];
 
             if ($isFat) {
+                $selectedPkgId = $this->selectedPkg !== null ? (int) $this->selectedPkg : 0;
+                if (! array_key_exists($selectedPkgId, $packages)) {
+                    DB::rollBack();
+                    session()->flash('error', 'Silakan pilih paket jumlah soal dan waktu ujian terlebih dahulu.');
+                    return;
+                }
+                $pkg = $packages[$selectedPkgId];
                 $targetCount = min($pkg['questions'], $pool->count());
                 $durationMinutes = (int) $pkg['duration'];
                 $selectedQuestions = $this->selectQuestionsForAttempt($pool, $targetCount);
@@ -1305,6 +1322,7 @@ class EmployeeOnlineTest extends Component
             'testState'            => $this->testState,
             'violationsCount'      => $this->violationsCount,
             'violationLogs'        => $this->violationLogs,
+            'alpinePackages'       => \App\Models\Test::toAlpinePackages($this->getPackageDefinitions()),
         ])->layout('layouts.app');
     }
 }

@@ -68,8 +68,8 @@ class ApplicantOnlineTest extends Component
     public $currentPage = 0;       // Indeks halaman saat ini (0-based)
     public $questionsPerPage = 1;  // Jumlah soal per halaman
 
-    // Paket Soal CBT (Khususnya Standar Tes FAT)
-    public $selectedPkg = 1;
+    // Paket Soal CBT (Khususnya Standar Tes FAT - default belum dipilih agar peserta memilih sendiri)
+    public $selectedPkg = null;
 
     // Modal Konfirmasi Selesai Ujian (Sinkron Server-Client)
     public $showConfirmModal = false;
@@ -82,19 +82,12 @@ class ApplicantOnlineTest extends Component
 
     public function isFatTest(): bool
     {
-        $cat = strtolower($this->test->category?->name ?? '');
-        $title = strtolower($this->test->title ?? '');
-        return str_contains($cat, 'fat') || str_contains($title, 'fat');
+        return $this->test?->isFatTest() ?? false;
     }
 
     public function getPackageDefinitions(): array
     {
-        return [
-            1 => ['id' => 1, 'name' => 'PAKET 1', 'questions' => 100, 'duration' => 240, 'pass_pct' => 61, 'min_correct' => 61],
-            2 => ['id' => 2, 'name' => 'PAKET 2', 'questions' => 75,  'duration' => 180, 'pass_pct' => 61, 'min_correct' => 46],
-            3 => ['id' => 3, 'name' => 'PAKET 3', 'questions' => 50,  'duration' => 120, 'pass_pct' => 61, 'min_correct' => 31],
-            4 => ['id' => 4, 'name' => 'PAKET 4', 'questions' => 25,  'duration' => 60,  'pass_pct' => 61, 'min_correct' => 16],
-        ];
+        return $this->test?->resolveEnabledPackages() ?? \App\Models\Test::fatPackageCatalog();
     }
 
     /**
@@ -176,6 +169,7 @@ class ApplicantOnlineTest extends Component
             $this->test = Test::with(['category', 'questions.options'])->findOrFail($testId);
         } else {
             $this->test = Test::with(['category', 'questions.options'])
+                ->where('is_active', true)
                 ->where(function ($q) {
                     $q->whereHas('jobs', function ($j) {
                         $j->where('jobs.id', $this->application->job_id);
@@ -194,9 +188,21 @@ class ApplicantOnlineTest extends Component
             abort(404, 'Paket ujian untuk lowongan ini tidak ditemukan.');
         }
 
+        // Cek apakah pelamar memiliki riwayat pengerjaan sebelumnya
+        $existingAttempt = TestAttempt::with(['answers'])
+            ->where('job_application_id', $this->application->id)
+            ->where('test_id', $this->test->id)
+            ->latest('id')
+            ->first();
+
+        if (!$existingAttempt && $this->test->is_active === false) {
+            session()->flash('error', 'Paket ujian ini sedang dinonaktifkan oleh HR/Admin.');
+            return redirect()->route('profile', ['tab' => 'riwayat']);
+        }
+
         // VALIDASI GERBANG SEQUENTIAL:
-        // Pastikan test sebelumnya sudah diselesaikan sebelum mengakses test ini
-        if (!TestSequenceService::canAccessTest($this->application, $this->test)) {
+        // Pastikan test sebelumnya sudah diselesaikan sebelum mengakses test ini (kecuali sudah punya attempt)
+        if (!$existingAttempt && !TestSequenceService::canAccessTest($this->application, $this->test)) {
             session()->flash('error', 'Tes ini belum dapat diakses. Selesaikan tes sebelumnya terlebih dahulu.');
             return redirect()->route('profile', ['tab' => 'riwayat']);
         }
@@ -211,12 +217,6 @@ class ApplicantOnlineTest extends Component
         if (!$this->participantAge || $this->participantAge < 10) {
             $this->participantAge = 25;
         }
-
-        // Cek apakah pelamar memiliki riwayat pengerjaan sebelumnya
-        $existingAttempt = TestAttempt::where('job_application_id', $this->application->id)
-            ->where('test_id', $this->test->id)
-            ->latest('id')
-            ->first();
 
         // VALIDASI GERBANG SELEKSI BERKAS:
         // Pelamar hanya diizinkan mulai tes jika statusnya sudah Lolos Berkas (Shortlisted), Ditinjau (Reviewed), atau Wawancara (Interview)
@@ -247,13 +247,6 @@ class ApplicantOnlineTest extends Component
             $this->questionsPerPage = 1;
         }
 
-        // Cek apakah sudah ada attempt sebelumnya
-        $existingAttempt = TestAttempt::with(['answers'])
-            ->where('job_application_id', $this->application->id)
-            ->where('test_id', $this->test->id)
-            ->latest('id')
-            ->first();
-
         if ($existingAttempt) {
             $this->attempt = $existingAttempt;
             $this->attemptId = $existingAttempt->id;
@@ -279,7 +272,7 @@ class ApplicantOnlineTest extends Component
                 $this->loadQuestionsAndAnswers();
             } elseif ($existingAttempt->status === 'in_progress') {
                 // Hitung sisa waktu
-                $this->selectedPkg = $existingAttempt->package_id ?: 1;
+                $this->selectedPkg = $existingAttempt->package_id ?: null;
                 $durationSec = ($existingAttempt->duration_minutes ?: ($this->test->duration_minutes ?: 60)) * 60;
                 $elapsedSec = Carbon::parse($existingAttempt->started_at)->diffInSeconds(now());
                 $remaining = $durationSec - $elapsedSec;
@@ -292,6 +285,12 @@ class ApplicantOnlineTest extends Component
                     $this->timeRemainingSeconds = (int) $remaining;
                     $this->testState = 'taking';
                 }
+            }
+        } elseif ($this->isFatTest()) {
+            $enabledPackages = $this->getPackageDefinitions();
+            if (count($enabledPackages) === 1) {
+                $onlyPkg = reset($enabledPackages);
+                $this->selectedPkg = (int) $onlyPkg['id'];
             }
         }
     }
@@ -377,6 +376,13 @@ class ApplicantOnlineTest extends Component
                 }
             }
 
+            $this->test->refresh();
+            if ($this->test->is_active === false) {
+                DB::rollBack();
+                session()->flash('error', 'Paket ujian ini sedang dinonaktifkan oleh HR/Admin.');
+                return redirect()->route('profile', ['tab' => 'riwayat']);
+            }
+
             $this->application->refresh();
             if ($this->application->isTestExpired()) {
                 DB::rollBack();
@@ -418,9 +424,15 @@ class ApplicantOnlineTest extends Component
             // Tentukan jumlah soal dan durasi berdasarkan paket yang dipilih (FAT) atau pengaturan standar ujian
             $isFat = $this->isFatTest();
             $packages = $this->getPackageDefinitions();
-            $pkg = $packages[$this->selectedPkg] ?? $packages[1];
 
             if ($isFat) {
+                $selectedPkgId = $this->selectedPkg !== null ? (int) $this->selectedPkg : 0;
+                if (! array_key_exists($selectedPkgId, $packages)) {
+                    DB::rollBack();
+                    session()->flash('error', 'Silakan pilih paket jumlah soal dan waktu ujian terlebih dahulu.');
+                    return;
+                }
+                $pkg = $packages[$selectedPkgId];
                 $targetCount = min($pkg['questions'], $pool->count());
                 $durationMinutes = (int) $pkg['duration'];
                 $selectedQuestions = $this->selectQuestionsForAttempt($pool, $targetCount);
@@ -1337,18 +1349,46 @@ class ApplicantOnlineTest extends Component
             'violation_logs'   => TestAttempt::decodeViolationLogs($this->violationLogs),
         ]);
 
-        // Jika ujian PG murni lulus KKM, otomatis update status lamaran ke 'Shortlisted'
-        if ($status === 'passed' && $this->application) {
-            if (in_array(strtolower($this->application->status), ['submitted', 'reviewed', 'pending'])) {
+        // Evaluasi status kelulusan agregat setelah seluruh rangkaian tes pada lowongan selesai
+        if ($this->application && in_array(strtolower((string) $this->application->status), ['submitted', 'reviewed', 'pending'], true)) {
+            $outcome = $this->application->evaluateOnlineTestOutcome();
+
+            if ($outcome['all_kkm_passed']) {
+                $passedParts = array_map(
+                    fn (array $t) => $t['title'] . ': ' . number_format($t['score'], 1) . ' / KKM ' . number_format($t['passing_score'], 0),
+                    $outcome['passed_tests']
+                );
+                $summaryText = count($passedParts) === 1
+                    ? 'Lolos Ujian Online dengan skor ' . number_format($totalScore, 1) . ' / KKM: ' . number_format($passingScore, 0) . '. Siap untuk tahap wawancara.'
+                    : 'Lolos Seluruh Ujian Online (' . implode('; ', $passedParts) . '). Siap untuk tahap wawancara.';
+
                 $this->application->update([
                     'status' => 'Shortlisted',
-                    'notes'  => 'Lolos Ujian Online dengan skor ' . number_format($totalScore, 1) . ' / KKM: ' . number_format($passingScore, 0) . '. Siap untuk tahap wawancara.',
+                    'notes'  => $summaryText,
                 ]);
 
                 \App\Models\ApplicationStatusHistory::create([
                     'job_applications_id' => $this->application->id,
                     'status'              => 'Shortlisted',
-                    'notes'               => 'Lolos Ujian Online dengan skor ' . number_format($totalScore, 1) . '.',
+                    'notes'               => $summaryText,
+                    'changed_by'          => Auth::id() ?? 1,
+                    'changed_at'          => now(),
+                ]);
+            } elseif ($outcome['all_tests_completed'] && ! $outcome['has_pending_essay'] && $outcome['has_failed_test']) {
+                $failedParts = array_map(
+                    fn (array $t) => $t['title'] . ': ' . number_format($t['score'], 1) . ' / KKM ' . number_format($t['passing_score'], 0),
+                    $outcome['failed_tests']
+                );
+                $summaryText = 'Seluruh tes selesai, namun terdapat nilai tes di bawah KKM (' . implode('; ', $failedParts) . '). Menunggu evaluasi & keputusan HR/Admin.';
+
+                $this->application->update([
+                    'notes' => $summaryText,
+                ]);
+
+                \App\Models\ApplicationStatusHistory::create([
+                    'job_applications_id' => $this->application->id,
+                    'status'              => $this->application->status,
+                    'notes'               => '[Evaluasi Otomatis Multi-Tes] ' . $summaryText,
                     'changed_by'          => Auth::id() ?? 1,
                     'changed_at'          => now(),
                 ]);
@@ -1437,6 +1477,7 @@ class ApplicantOnlineTest extends Component
             'nextTest'             => $nextTest,
             'violationsCount'      => $this->violationsCount,
             'violationLogs'        => $this->violationLogs,
+            'alpinePackages'       => \App\Models\Test::toAlpinePackages($this->getPackageDefinitions()),
         ])->layout('layouts.app');
     }
 }

@@ -29,6 +29,7 @@ class EmployeeAssessmentPortal extends Component
             $tests = Test::with(['category', 'departments', 'department'])
                 ->withCount('questions')
                 ->where('test_type', 'employee')
+                ->where('is_active', true)
                 ->where(function ($query) use ($employeeProfile) {
                     $query->where(function ($general) {
                         $general->whereDoesntHave('departments')

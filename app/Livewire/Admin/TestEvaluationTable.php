@@ -103,7 +103,7 @@ class TestEvaluationTable extends Component
 
         $attempt = TestAttempt::with([
             'jobApplication.applicantProfile.user',
-            'jobApplication.job',
+            'jobApplication.job.tests:id,title,passing_score,is_active',
             'jobApplication.testRecruiter',
             'jobApplication.testAdmin',
             'test.category',
@@ -135,7 +135,12 @@ class TestEvaluationTable extends Component
 
         $attempt->aspect_evaluation = AspectEvaluationService::calculateAspects($attempt);
 
-        return $attempt->toArray();
+        $payload = $attempt->toArray();
+        $payload['multi_test_summary'] = $attempt->jobApplication
+            ? $attempt->jobApplication->evaluateOnlineTestOutcome(false)
+            : null;
+
+        return $payload;
     }
 
     private function resolveUserAccessContext(): array
@@ -252,11 +257,13 @@ class TestEvaluationTable extends Component
             $q->whereRaw("LOWER(TRIM(COALESCE(status, ''))) = 'reviewed'")
               ->orWhereNotNull('test_expired_failed_at');
         })->whereHas('job.tests', function ($jtq) {
-            $jtq->whereRaw("NOT EXISTS (
+            $jtq->where('tests.is_active', true)
+                ->whereRaw("NOT EXISTS (
                 SELECT 1 FROM test_attempts ta
                 WHERE ta.job_application_id = job_applications.id
                   AND ta.test_id = tests.id
                   AND ta.attempt_type = 'applicant'
+                  AND ta.deleted_at IS NULL
                   AND ta.status IN ('completed', 'passed', 'failed')
             )");
         });
@@ -351,10 +358,10 @@ class TestEvaluationTable extends Component
                 'job:id,title,company_id,department_id',
                 'job.company:id,name',
                 'job.department:id,name',
-                'job.tests:id',
+                'job.tests:id,is_active',
                 'testAttempts' => function ($tq) {
                     $tq->select([
-                        'id', 'job_application_id', 'test_id', 'attempt_type',
+                        'id', 'job_application_id', 'test_id', 'attempt_type', 'package_id',
                         'started_at', 'finished_at', 'duration',
                         'objective_score', 'essay_score', 'total_score', 'status',
                     ])->where('attempt_type', 'applicant');
@@ -459,7 +466,7 @@ class TestEvaluationTable extends Component
         } else {
             $query = TestAttempt::select([
                 'test_attempts.id', 'test_attempts.job_application_id', 'test_attempts.test_id',
-                'test_attempts.attempt_type', 'test_attempts.started_at', 'test_attempts.finished_at',
+                'test_attempts.attempt_type', 'test_attempts.package_id', 'test_attempts.started_at', 'test_attempts.finished_at',
                 'test_attempts.duration', 'test_attempts.objective_score', 'test_attempts.essay_score',
                 'test_attempts.total_score', 'test_attempts.status',
             ])->with([
@@ -467,7 +474,7 @@ class TestEvaluationTable extends Component
                 'jobApplication.applicantProfile.user:id,email,avatar',
                 'jobApplication.job:id,title,company_id,department_id',
                 'jobApplication.job.company:id,name',
-                'jobApplication.job.tests:id',
+                'jobApplication.job.tests:id,is_active',
                 'jobApplication.testAttempts:id,job_application_id,test_id,status',
             ]);
             $this->applyAttemptTableFlags($query)
@@ -584,6 +591,7 @@ class TestEvaluationTable extends Component
                           ->from('test_attempts as ta2')
                           ->whereColumn('ta2.job_application_id', 'test_attempts.job_application_id')
                           ->whereColumn('ta2.test_id', 'test_attempts.test_id')
+                          ->whereNull('ta2.deleted_at')
                           ->where('ta2.id', '!=', DB::raw('test_attempts.id'));
                   });
             });

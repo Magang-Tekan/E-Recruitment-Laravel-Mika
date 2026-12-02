@@ -277,7 +277,7 @@ class ApplicantTable extends Component
                 ])->withCount('acceptedApplications'),
             'job.company:id,name',
             'job.department:id,name',
-            'job.tests:id',
+            'job.tests:id,is_active',
             'testRecruiter:id,name',
             'testAdmin:id,name',
             'interviewRecruiter:id,name',

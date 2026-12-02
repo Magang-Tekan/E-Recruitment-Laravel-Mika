@@ -285,6 +285,7 @@ Route::middleware(['auth', 'verified', RoleMiddleware::class.':admin'])
             // Evaluation & Essay Grading / Evaluasi Hasil & Nilai Ujian
             Route::view('test-evaluations', 'livewire.admin.test-evaluation.index')->name('test_evaluation');
             Route::put('test-evaluations/{id}/grade', [TestEvaluationController::class, 'updateGrade'])->name('test_evaluation.grade');
+            Route::put('test-evaluations/{id}/reset', [TestEvaluationController::class, 'resetAttempt'])->name('test_evaluation.reset');
             Route::get('test-evaluations/{id}/disc-pdf', [TestEvaluationController::class, 'downloadDiscPdf'])->name('test_evaluation.disc_pdf');
             Route::get('test-evaluations/{id}/papi-pdf', [TestEvaluationController::class, 'downloadPapiPdf'])->name('test_evaluation.papi_pdf');
             Route::get('test-evaluations/{id}/result-pdf', [TestEvaluationController::class, 'downloadResultPdf'])->name('test_evaluation.result_pdf');

@@ -280,8 +280,8 @@ class Riwayat extends Component
             // Bangun test progress map: application_id => array of test progress
             $testProgressMap = [];
             foreach ($applications as $appItem) {
-                if ($appItem->job && $appItem->job->tests && $appItem->job->tests->count() > 1) {
-                    // Hanya hitung jika ada lebih dari 1 test (untuk efisiensi)
+                if ($appItem->activeJobTests()->count() > 1) {
+                    // Hanya hitung jika ada lebih dari 1 test aktif (untuk efisiensi)
                     $testProgressMap[$appItem->id] = TestSequenceService::buildTestProgress($appItem);
                 }
             }

@@ -632,14 +632,15 @@
 
                 @php
                     $appTestProgress = $testProgressMap[$app->id] ?? null;
-                    $singleTest      = $app->job && $app->job->tests ? $app->job->tests->first() : null;
+                    $activeTests     = $app->activeJobTests();
+                    $singleTest      = $activeTests->first();
                     $latestSingleAttempt = $singleTest
                         ? ($app->testAttempts ? $app->testAttempts->where('test_id', $singleTest->id)->sortByDesc('id')->first() : null)
                         : null;
                     $canTakeTest = in_array(strtolower($status), ['reviewed', 'shortlisted', 'interview', 'accepted']);
                     $isTestExpired = $app->isTestExpired();
                     $testDeadlineWib = $app->test_deadline_at ? $app->test_deadline_at->copy()->timezone('Asia/Jakarta') : null;
-                    $hasAnyTest = $app->job && $app->job->tests && $app->job->tests->isNotEmpty();
+                    $hasAnyTest = $activeTests->isNotEmpty();
                     $allTestsCompleted = $app->hasCompletedAllTests();
                 @endphp
 
@@ -669,7 +670,7 @@
                                             {{ __('Tes Online Seleksi') }}
                                         </span>
                                         <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white dark:bg-[#0D1527] text-slate-600 dark:text-[#93A5C9] border border-slate-200/80 dark:border-[#1D2E54] whitespace-nowrap">
-                                            {{ $app->job->tests->count() }} {{ __('Tahap') }}
+                                            {{ $activeTests->count() }} {{ __('Tahap') }}
                                         </span>
                                     </div>
                                     <p class="text-[11px] text-slate-500 dark:text-[#93A5C9] mt-0.5">

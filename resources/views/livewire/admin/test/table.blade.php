@@ -11,6 +11,9 @@
     isSubmittingGlobalDeadline: false,
 
     createCategoryId: '{{ old('category_id', '') }}',
+    createTitle: '{{ old('title', '') }}',
+    createIsActive: {{ old('is_active', '1') ? 'true' : 'false' }},
+    createEnabledPackages: {{ json_encode(array_map('strval', old('enabled_packages', ['1', '2', '3', '4']))) }},
     createSelectedQuestions: [],
     createTargetJobScope: '{{ old('target_job_scope', old('job_ids') ? 'specific' : 'all') }}',
     createSelectedJobs: {{ json_encode(array_map('strval', old('job_ids', []))) }},
@@ -25,6 +28,8 @@
         passing_score: '{{ old('passing_score', '70') }}',
         total_questions: '{{ old('total_questions', '10') }}',
         is_random: {{ old('is_random') ? 'true' : 'false' }},
+        is_active: {{ old('is_active', '1') ? 'true' : 'false' }},
+        enabled_packages: {{ json_encode(array_map('strval', old('enabled_packages', ['1', '2', '3', '4']))) }},
         selected_questions: []
     },
 
@@ -57,6 +62,9 @@
         let name = this.categoriesMap[catId] || '';
         return name.toLowerCase().includes('fat');
     },
+    isFatConfig(catId, title) {
+        return this.isFatCategory(catId) || String(title || '').toLowerCase().includes('fat');
+    },
 
     openEditModal(test) {
         let qIds = [];
@@ -74,6 +82,9 @@
         let dur = test.duration_minutes ?? 60;
         let pScore = test.passing_score ?? 60;
         let tQuestions = test.total_questions ?? (qIds.length || 10);
+        let enabledPkgs = (Array.isArray(test.enabled_packages) && test.enabled_packages.length > 0)
+            ? test.enabled_packages.map(String)
+            : ['1', '2', '3', '4'];
 
         this.editData = {
             id: test.id,
@@ -85,6 +96,8 @@
             passing_score: pScore,
             total_questions: tQuestions,
             is_random: Boolean(test.is_random),
+            is_active: test.is_active !== false,
+            enabled_packages: enabledPkgs,
             selected_questions: qIds
         };
         this.showEditModal = true;
@@ -297,17 +310,33 @@
                 </div>
             </div>
 
-            <!-- Toolbar Bottom Row: Reset Button -->
-            @if ($search || $companyId || $jobId || $categoryId)
-                <div class="flex items-center justify-end pt-1">
+            <!-- Toolbar Bottom Row: Quick Status Filter & Reset Button -->
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                    <span class="text-[11px] font-bold text-gray-400 uppercase mr-1">Status:</span>
+                    <button type="button" wire:click="$set('statusFilter', '')"
+                        class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $statusFilter === '' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-800' }}">
+                        Semua
+                    </button>
+                    <button type="button" wire:click="$set('statusFilter', 'active')"
+                        class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $statusFilter === 'active' ? 'bg-emerald-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40' }}">
+                        Aktif
+                    </button>
+                    <button type="button" wire:click="$set('statusFilter', 'inactive')"
+                        class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $statusFilter === 'inactive' ? 'bg-rose-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-950/40' }}">
+                        Nonaktif
+                    </button>
+                </div>
+
+                @if ($search || $companyId || $jobId || $categoryId || $statusFilter !== '')
                     <button type="button" wire:click="resetFilters" class="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline inline-flex items-center gap-1 cursor-pointer">
                         <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                         </svg>
                         <span>Reset Filter</span>
                     </button>
-                </div>
-            @endif
+                @endif
+            </div>
         </div>
     </div>
 
@@ -315,129 +344,145 @@
     <div class="relative bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
 
         <!-- Livewire Loading Overlay -->
-        <x-table-loading-overlay target="search, companyId, jobId, categoryId, perPage, previousPage, nextPage, gotoPage, resetFilters" />
+        <x-table-loading-overlay target="search, companyId, jobId, categoryId, statusFilter, perPage, previousPage, nextPage, gotoPage, resetFilters, toggleActive" />
 
         <!-- Desktop & tablet landscape: tabel penuh -->
         <div class="hidden lg:block overflow-x-auto">
-            <table class="w-full min-w-[960px] text-left border-collapse text-xs">
+            <table class="w-full text-left border-collapse text-xs">
                 <thead>
-                    <tr class="border-b border-gray-200 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/50 text-gray-500 dark:text-slate-400 uppercase tracking-wider font-semibold">
-                        <th class="px-6 py-4 w-12">No</th>
-                        <th class="px-6 py-4">Judul Paket Ujian</th>
-                        <th class="px-6 py-4">Lowongan Kerja</th>
-                        <th class="px-6 py-4">Kategori Soal</th>
-                        <th class="px-6 py-4">Durasi & KKM</th>
-                        <th class="px-6 py-4">Soal & Opsi Acak</th>
-                        <th class="px-6 py-4 text-center">Aksi</th>
+                    <tr class="border-b border-gray-200 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/50 text-gray-500 dark:text-slate-400 uppercase tracking-wider font-semibold text-[11px]">
+                        <th class="px-2.5 py-3 w-10 text-center">No</th>
+                        <th class="px-3 py-3">Judul Paket Ujian</th>
+                        <th class="px-3 py-3">Lowongan Kerja</th>
+                        <th class="px-3 py-3 whitespace-nowrap">Kategori Soal</th>
+                        <th class="px-3 py-3 whitespace-nowrap">Durasi & KKM</th>
+                        <th class="px-3 py-3 whitespace-nowrap">Soal & Acak</th>
+                        <th class="px-3 py-3 text-center whitespace-nowrap">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-slate-800/60 text-gray-700 dark:text-slate-300">
                     @forelse ($tests as $index => $t)
-                        <tr class="hover:bg-gray-50/80 dark:hover:bg-slate-800/40 transition-colors">
-                            <td class="px-6 py-4 font-medium text-gray-500 dark:text-slate-400">
+                        <tr class="hover:bg-gray-50/80 dark:hover:bg-slate-800/40 transition-colors {{ $t->is_active === false ? 'bg-gray-50/40 dark:bg-slate-900/40' : '' }}">
+                            <td class="px-2.5 py-3 text-center font-medium text-gray-500 dark:text-slate-400">
                                 {{ $tests->firstItem() + $index }}
                             </td>
-                            <td class="px-6 py-4 font-bold text-gray-900 dark:text-white">
-                                <div class="flex items-center gap-2.5">
-                                    <div class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center text-indigo-600 dark:text-indigo-400 font-semibold shrink-0">
+                            <td class="px-3 py-3 font-bold">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <div class="w-8 h-8 rounded-lg flex items-center justify-center font-semibold shrink-0 border {{ $t->is_active === false ? 'bg-gray-100 dark:bg-slate-800 border-gray-200 dark:border-slate-700 text-gray-400 dark:text-slate-500' : 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400' }}">
                                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                                         </svg>
                                     </div>
-                                    <div>
-                                        <span class="block font-bold text-gray-900 dark:text-white">{{ $t->title }}</span>
-                                        <span class="text-[11px] text-gray-400 font-normal">{{ $t->attempts_count }} Percobaan Ujian</span>
+                                    <div class="min-w-0">
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <span class="font-bold leading-snug {{ $t->is_active === false ? 'text-gray-400 dark:text-slate-500' : 'text-gray-900 dark:text-white' }}">{{ $t->title }}</span>
+                                            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap {{ $t->is_active !== false ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-gray-200 text-gray-600 dark:bg-slate-800 dark:text-slate-400' }}">
+                                                {{ $t->is_active !== false ? 'Aktif' : 'Nonaktif' }}
+                                            </span>
+                                        </div>
+                                        <div class="text-[11px] text-gray-400 font-normal mt-0.5 whitespace-nowrap">
+                                            {{ $t->attempts_count }} Percobaan
+                                            @if ($t->isFatTest())
+                                                @php $pkgIds = $t->enabled_packages ?: [1, 2, 3, 4]; @endphp
+                                                &middot; <span class="text-amber-600 dark:text-amber-400 font-semibold">FAT: {{ count($pkgIds) === 4 ? 'Semua Paket' : 'P' . implode(', P', $pkgIds) }}</span>
+                                            @endif
+                                        </div>
                                     </div>
                                 </div>
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-3 py-3">
                                 <div class="flex flex-col gap-1 items-start">
                                     @php
                                         $jobCount = $t->jobs->count();
                                     @endphp
                                     @if ($jobCount > 0)
-                                        <div class="flex flex-wrap gap-1 max-w-xs">
+                                        <div class="flex flex-wrap gap-1 max-w-[180px]">
                                             @foreach ($t->jobs->take(2) as $j)
-                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800" title="{{ $j->title }} {{ $j->company ? '('.$j->company->name.')' : '' }}">
+                                                <span class="inline-block max-w-[170px] truncate px-2 py-0.5 rounded-lg text-[10.5px] font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800" title="{{ $j->title }} {{ $j->company ? '('.$j->company->name.')' : '' }}">
                                                     {{ $j->title }}
                                                 </span>
                                             @endforeach
                                             @if ($jobCount > 2)
-                                                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 border border-gray-200 dark:border-slate-700" title="{{ $t->jobs->pluck('title')->implode(', ') }}">
+                                                <span class="inline-block px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 border border-gray-200 dark:border-slate-700 whitespace-nowrap" title="{{ $t->jobs->pluck('title')->implode(', ') }}">
                                                     +{{ $jobCount - 2 }} lainnya
                                                 </span>
                                             @endif
                                         </div>
                                     @elseif ($t->job)
-                                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                                        <span class="inline-block max-w-[170px] truncate px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800" title="{{ $t->job->title }}">
                                             {{ $t->job->title }}
                                         </span>
                                     @else
-                                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                                            Semua Lowongan (Umum)
+                                        <span class="inline-block px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
+                                            Semua Lowongan
                                         </span>
                                     @endif
                                 </div>
                             </td>
-                            <td class="px-6 py-4">
-                                <span class="inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-medium bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800">
+                            <td class="px-3 py-3 whitespace-nowrap">
+                                <span class="inline-block max-w-[155px] truncate whitespace-nowrap px-2.5 py-1 rounded-lg text-[11px] font-medium bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800" title="{{ $t->category->name ?? '-' }}">
                                     {{ $t->category->name ?? '-' }}
                                 </span>
                             </td>
-                            <td class="px-6 py-4">
-                                <div class="space-y-1">
-                                    <div class="flex items-center gap-1.5 text-gray-800 dark:text-slate-200 font-semibold">
-                                        <svg class="w-3.5 h-3.5 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <td class="px-3 py-3 whitespace-nowrap">
+                                <div class="space-y-0.5">
+                                    <div class="flex items-center gap-1 text-gray-800 dark:text-slate-200 font-semibold whitespace-nowrap">
+                                        <svg class="w-3.5 h-3.5 text-amber-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                                         </svg>
-                                        {{ $t->duration_minutes }} Menit
+                                        <span>{{ $t->duration_minutes }} Menit</span>
                                     </div>
                                     @if (str_contains(strtolower($t->category->name ?? ''), 'disc'))
-                                        <div class="text-[11px] text-purple-600 dark:text-purple-400 font-semibold">
-                                            Tanpa KKM (Profil)
+                                        <div class="text-[11px] text-purple-600 dark:text-purple-400 font-semibold whitespace-nowrap">
+                                            Tanpa KKM
                                         </div>
                                     @else
-                                        <div class="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                                        <div class="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold whitespace-nowrap">
                                             KKM: {{ number_format($t->passing_score, 0) }}%
                                         </div>
                                     @endif
                                 </div>
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-3 py-3 whitespace-nowrap">
                                 <div class="space-y-1">
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                                        {{ $t->questions_count }} / {{ $t->total_questions }} Soal Terikat
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 whitespace-nowrap">
+                                        {{ $t->questions_count }}/{{ $t->total_questions }} Soal
                                     </span>
                                     <div>
                                         @if ($t->is_random)
-                                            <span class="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
-                                                <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <span class="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium whitespace-nowrap">
+                                                <svg class="w-3 h-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                                                 </svg>
-                                                Soal Diacak
+                                                <span>Diacak</span>
                                             </span>
                                         @else
-                                            <span class="inline-flex items-center gap-1 text-[11px] text-gray-400 font-medium">
+                                            <span class="inline-flex items-center gap-1 text-[11px] text-gray-400 font-medium whitespace-nowrap">
                                                 Urutan Tetap
                                             </span>
                                         @endif
                                     </div>
                                 </div>
                             </td>
-                            <td class="px-6 py-4 text-right">
-                                <div class="flex items-center justify-end gap-1.5">
-                                    <button @click="openDetailModal({{ json_encode($t) }})" class="p-1.5 rounded-lg text-gray-400 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors" title="Detail Ujian">
+                            <td class="px-3 py-3 text-right whitespace-nowrap">
+                                <div class="flex items-center justify-end gap-1 flex-nowrap">
+                                    <button type="button" wire:click="toggleActive({{ $t->id }})" wire:loading.attr="disabled"
+                                        class="inline-flex items-center justify-center w-[78px] py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap {{ $t->is_active !== false ? 'text-amber-700 bg-amber-50 hover:bg-amber-100 border-amber-200 dark:text-amber-300 dark:bg-amber-950/40 dark:border-amber-800/70' : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-200 dark:text-emerald-300 dark:bg-emerald-950/40 dark:border-emerald-800/70' }}"
+                                        title="{{ $t->is_active !== false ? 'Nonaktifkan Paket Ujian' : 'Aktifkan Paket Ujian' }}">
+                                        {{ $t->is_active !== false ? 'Nonaktifkan' : 'Aktifkan' }}
+                                    </button>
+                                    <button @click="openDetailModal({{ json_encode($t) }})" class="p-1 rounded-lg text-gray-400 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors" title="Detail Ujian">
                                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                                         </svg>
                                     </button>
-                                    <button @click="openEditModal({{ json_encode($t) }})" class="p-1.5 rounded-lg text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors" title="Edit Ujian">
+                                    <button @click="openEditModal({{ json_encode($t) }})" class="p-1 rounded-lg text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors" title="Edit Ujian">
                                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                                         </svg>
                                     </button>
-                                    <button @click="openDeleteModal({{ json_encode($t) }})" class="p-1.5 rounded-lg text-gray-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors" title="Hapus Ujian">
+                                    <button @click="openDeleteModal({{ json_encode($t) }})" class="p-1 rounded-lg text-gray-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors" title="Hapus Ujian">
                                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                                         </svg>
@@ -491,15 +536,25 @@
                                 </div>
                                 <div class="min-w-0 flex-1">
                                     <div class="flex items-start justify-between gap-2">
-                                        <h4 class="font-bold text-gray-900 dark:text-white text-sm break-words leading-snug">
+                                        <h4 class="font-bold {{ $t->is_active === false ? 'text-gray-400 dark:text-slate-500' : 'text-gray-900 dark:text-white' }} text-sm break-words leading-snug">
                                             {{ $t->title }}
                                         </h4>
-                                        <span class="shrink-0 inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800">
-                                            {{ $t->category->name ?? '-' }}
-                                        </span>
+                                        <div class="flex items-center gap-1 shrink-0">
+                                            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold {{ $t->is_active !== false ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-gray-200 text-gray-600 dark:bg-slate-800 dark:text-slate-400' }}">
+                                                {{ $t->is_active !== false ? 'Aktif' : 'Nonaktif' }}
+                                            </span>
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800">
+                                                {{ $t->category->name ?? '-' }}
+                                            </span>
+                                        </div>
                                     </div>
-                                    <div class="flex items-center gap-1.5 text-[11px] text-gray-400 dark:text-slate-500 mt-0.5">
+                                    <div class="flex items-center gap-1.5 text-[11px] text-gray-400 dark:text-slate-500 mt-0.5 flex-wrap">
                                         <span>{{ $t->attempts_count }} Percobaan Ujian</span>
+                                        @if ($t->isFatTest())
+                                            @php $pkgIds = $t->enabled_packages ?: [1, 2, 3, 4]; @endphp
+                                            <span>&middot;</span>
+                                            <span class="text-amber-600 dark:text-amber-400 font-semibold">FAT: {{ count($pkgIds) === 4 ? 'Semua Paket' : 'P' . implode(', P', $pkgIds) }}</span>
+                                        @endif
                                     </div>
                                 </div>
                             </div>
@@ -510,22 +565,22 @@
                                 @if ($jobCount > 0)
                                     <div class="flex flex-wrap gap-1">
                                         @foreach ($t->jobs->take(3) as $j)
-                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800" title="{{ $j->title }} {{ $j->company ? '('.$j->company->name.')' : '' }}">
+                                            <span class="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800" title="{{ $j->title }} {{ $j->company ? '('.$j->company->name.')' : '' }}">
                                                 {{ $j->title }}
                                             </span>
                                         @endforeach
                                         @if ($jobCount > 3)
-                                            <span class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 border border-gray-200 dark:border-slate-700" title="{{ $t->jobs->pluck('title')->implode(', ') }}">
+                                            <span class="px-1.5 py-0.5 rounded-lg text-[10px] font-semibold bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 border border-gray-200 dark:border-slate-700" title="{{ $t->jobs->pluck('title')->implode(', ') }}">
                                                 +{{ $jobCount - 3 }} lainnya
                                             </span>
                                         @endif
                                     </div>
                                 @elseif ($t->job)
-                                    <span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                                    <span class="px-2 py-0.5 rounded-lg text-[10.5px] font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                                         {{ $t->job->title }}
                                     </span>
                                 @else
-                                    <span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                                    <span class="px-2 py-0.5 rounded-lg text-[10.5px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                                         Semua Lowongan (Umum)
                                     </span>
                                 @endif
@@ -570,7 +625,11 @@
                             </div>
 
                             <!-- Footer Aksi -->
-                            <div class="flex items-center justify-end gap-1.5 pt-2.5 border-t border-gray-200/80 dark:border-slate-700/60">
+                            <div class="flex flex-wrap items-center justify-end gap-1.5 pt-2.5 border-t border-gray-200/80 dark:border-slate-700/60">
+                                <button type="button" wire:click="toggleActive({{ $t->id }})" wire:loading.attr="disabled"
+                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer {{ $t->is_active !== false ? 'text-amber-700 bg-amber-50 hover:bg-amber-100 border-amber-200 dark:text-amber-300 dark:bg-amber-950/40' : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-200 dark:text-emerald-300 dark:bg-emerald-950/40' }}">
+                                    <span>{{ $t->is_active !== false ? 'Nonaktifkan' : 'Aktifkan' }}</span>
+                                </button>
                                 <button @click="openDetailModal({{ json_encode($t) }})" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/40 transition cursor-pointer" title="Detail Ujian">
                                     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -742,7 +801,7 @@
                             <label for="create_title" class="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1">
                                 Judul Ujian / Tes <span class="text-rose-500">*</span>
                             </label>
-                            <input type="text" name="title" id="create_title" value="{{ old('title') }}" required placeholder="Contoh: Tes Potensi Akademik - Staff IT" class="w-full px-3 py-2 text-xs rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-gray-200 focus:ring-2 focus:ring-indigo-500 focus:outline-none transition">
+                            <input type="text" name="title" id="create_title" x-model="createTitle" required placeholder="Contoh: Tes Potensi Akademik - Staff IT" class="w-full px-3 py-2 text-xs rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-gray-200 focus:ring-2 focus:ring-indigo-500 focus:outline-none transition">
                             @error('title')
                                 <p class="mt-1 text-[11px] text-rose-500">{{ $message }}</p>
                             @enderror
@@ -815,6 +874,13 @@
                                 </label>
                             </div>
                         </div>
+
+                        @include('livewire.admin.partials.fat-packages-fields', [
+                            'categoryModel' => 'createCategoryId',
+                            'titleModel'    => 'createTitle',
+                            'activeModel'   => 'createIsActive',
+                            'packagesModel' => 'createEnabledPackages',
+                        ])
 
                         <!-- Question Picker Section -->
                         <div class="space-y-3 pt-3 border-t border-gray-100 dark:border-slate-800">
@@ -1073,6 +1139,13 @@
                                 </label>
                             </div>
                         </div>
+
+                        @include('livewire.admin.partials.fat-packages-fields', [
+                            'categoryModel' => 'editData.category_id',
+                            'titleModel'    => 'editData.title',
+                            'activeModel'   => 'editData.is_active',
+                            'packagesModel' => 'editData.enabled_packages',
+                        ])
 
                         <!-- Question Picker Section -->
                         <div class="space-y-3 pt-3 border-t border-gray-100 dark:border-slate-800">

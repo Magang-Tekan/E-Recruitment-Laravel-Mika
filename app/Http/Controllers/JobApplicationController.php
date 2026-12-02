@@ -151,7 +151,7 @@ class JobApplicationController extends Controller
                 ->with('application_submitted', [
                     'job_title'    => $job->localized_title ?? $job->title,
                     'company_name' => $job->company?->name ?? __('Perusahaan Mitra'),
-                    'has_test'     => $job->tests->isNotEmpty(),
+                    'has_test'     => $job->activeTests()->exists(),
                 ])
                 ->with('create', __('Lamaran Anda berhasil dikirim! Mohon menunggu peninjauan berkas dan persetujuan (ACC) Admin. Pantau progress seleksi serta tes online melalui menu Riwayat Lamaran.'));
         } catch (\Exception $e) {
@@ -884,12 +884,11 @@ class JobApplicationController extends Controller
      */
     private function resolveDeadlineFromExtendRequest(Request $request, \Carbon\CarbonInterface $baseTime): \Carbon\Carbon
     {
-        return match ($request->input('extend_mode')) {
-            '24h'   => JobApplication::calculateTestDeadline($baseTime, 1),
-            '48h'   => JobApplication::calculateTestDeadline($baseTime, 2),
-            '72h'   => JobApplication::calculateTestDeadline($baseTime, 3),
-            default => \Carbon\Carbon::parse($request->input('custom_deadline'), 'Asia/Jakarta')->timezone(config('app.timezone', 'UTC')),
-        };
+        return JobApplication::calculateExtendedTestDeadline(
+            (string) $request->input('extend_mode'),
+            $baseTime,
+            $request->input('custom_deadline')
+        );
     }
 
     /**

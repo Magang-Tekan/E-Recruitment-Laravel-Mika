@@ -20,6 +20,7 @@ class TestTable extends Component
     public $companyId = '';
     public $jobId = '';
     public $categoryId = '';
+    public $statusFilter = '';
     public $perPage = 10;
 
     public function updatingSearch()
@@ -43,6 +44,11 @@ class TestTable extends Component
         $this->resetPage();
     }
 
+    public function updatingStatusFilter()
+    {
+        $this->resetPage();
+    }
+
     public function updatingPerPage()
     {
         $this->resetPage();
@@ -54,7 +60,26 @@ class TestTable extends Component
         $this->companyId = '';
         $this->jobId = '';
         $this->categoryId = '';
+        $this->statusFilter = '';
         $this->resetPage();
+    }
+
+    public function toggleActive(int $id): void
+    {
+        $user = auth()->user();
+        $isAdmin = $user && ($user->role_id == 1 || in_array(strtolower($user->role?->name ?? ''), ['admin', 'superadmin']));
+        abort_unless($isAdmin, 403);
+
+        $test = Test::findOrFail($id);
+        $test->is_active = ! (bool) $test->is_active;
+        $test->save();
+
+        session()->flash(
+            'update',
+            $test->is_active
+                ? "Paket ujian '{$test->title}' berhasil diaktifkan."
+                : "Paket ujian '{$test->title}' berhasil dinonaktifkan."
+        );
     }
 
     public function render()
@@ -112,6 +137,13 @@ class TestTable extends Component
             ->when($this->categoryId, function ($query) {
                 $query->where('category_id', $this->categoryId);
             })
+            ->when($this->statusFilter !== '', function ($query) {
+                if ($this->statusFilter === 'active') {
+                    $query->where('is_active', true);
+                } elseif ($this->statusFilter === 'inactive') {
+                    $query->where('is_active', false);
+                }
+            })
             ->orderBy('id', 'desc')
             ->paginate($this->perPage);
 
@@ -123,6 +155,7 @@ class TestTable extends Component
             'categories' => $categories,
             'allQuestions' => $allQuestions,
             'globalTestDeadlineDays' => JobApplication::defaultTestDeadlineDays(),
+            'fatPackageCatalog' => Test::fatPackageCatalog(),
         ]);
     }
 }

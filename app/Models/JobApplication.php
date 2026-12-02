@@ -218,6 +218,35 @@ class JobApplication extends Model
         return $deadline->timezone(config('app.timezone', 'UTC'));
     }
 
+    /**
+     * Hitung batas waktu tes baru berdasarkan mode perpanjangan (24h/48h/72h/custom).
+     */
+    public static function calculateExtendedTestDeadline(string $mode, ?\Carbon\CarbonInterface $baseTime = null, ?string $customDeadline = null): \Carbon\Carbon
+    {
+        $base = $baseTime ?: now();
+
+        return match ($mode) {
+            '24h'   => static::calculateTestDeadline($base, 1),
+            '48h'   => static::calculateTestDeadline($base, 2),
+            '72h'   => static::calculateTestDeadline($base, 3),
+            default => \Carbon\Carbon::parse($customDeadline, 'Asia/Jakarta')->timezone(config('app.timezone', 'UTC')),
+        };
+    }
+
+    /**
+     * Cek apakah sesi tes pada lamaran ini masih boleh di-reset oleh Admin.
+     */
+    public function canResetTestAttempt(): bool
+    {
+        return ! in_array(strtolower(trim((string) ($this->status ?? ''))), [
+            'interview',
+            'accepted',
+            'hired',
+            'withdrawn',
+            'dibatalkan',
+        ], true);
+    }
+
     public function isTestExpired(): bool
     {
         return $this->test_deadline_at !== null && now()->gt($this->test_deadline_at);
@@ -247,7 +276,7 @@ class JobApplication extends Model
      */
     public function canExtendTestDeadline(): bool
     {
-        if (! $this->job || ! $this->job->tests || $this->job->tests->isEmpty()) {
+        if ($this->activeJobTests()->isEmpty()) {
             return false;
         }
 
@@ -309,7 +338,7 @@ class JobApplication extends Model
             ->whereRaw("LOWER(TRIM(COALESCE(status, ''))) = 'reviewed'")
             ->whereNotNull('test_deadline_at')
             ->where('test_deadline_at', '<', $now)
-            ->whereHas('job.tests');
+            ->whereHas('job.activeTests');
 
         if ($profileId !== null) {
             $query->where('profile_id', $profileId);
@@ -394,10 +423,21 @@ class JobApplication extends Model
         return $processed;
     }
 
+    public function activeJobTests(): \Illuminate\Support\Collection
+    {
+        if (! $this->job || ! $this->job->tests) {
+            return collect();
+        }
+
+        return $this->job->tests
+            ->filter(fn (Test $test) => $test->is_active !== false)
+            ->values();
+    }
+
     public function hasCompletedAllTests(): bool
     {
-        $job = $this->job;
-        if (! $job || ! $job->tests || $job->tests->isEmpty()) {
+        $activeTests = $this->activeJobTests();
+        if ($activeTests->isEmpty()) {
             return false;
         }
 
@@ -406,6 +446,107 @@ class JobApplication extends Model
             ->pluck('test_id')
             ->unique();
 
-        return $job->tests->pluck('id')->diff($completedTestIds)->isEmpty();
+        return $activeTests->pluck('id')->diff($completedTestIds)->isEmpty();
+    }
+
+    /**
+     * Evaluasi agregat hasil seluruh tes wajib pada lamaran ini (DISC, PAPI, TKK, FAT, esai).
+     */
+    public function evaluateOnlineTestOutcome(bool $fresh = true): array
+    {
+        $relations = [
+            'job.tests:id,title,passing_score,is_active',
+            'testAttempts' => fn ($q) => $q->where('attempt_type', 'applicant')
+                ->whereIn('status', ['completed', 'passed', 'failed'])
+                ->with([
+                    'test:id,title,passing_score',
+                    'answers' => fn ($aq) => $aq->whereNull('reviewed_by')
+                        ->whereHas('question', fn ($qq) => $qq->where('question_type', 'essay')),
+                ]),
+        ];
+
+        if ($fresh) {
+            $this->load($relations);
+        } else {
+            $this->loadMissing($relations);
+        }
+
+        $requiredTests = $this->activeJobTests();
+        $requiredTestIds = $requiredTests->pluck('id')->map(fn ($id) => (int) $id)->unique()->values();
+
+        $completedAttempts = $this->testAttempts
+            ->where('attempt_type', 'applicant')
+            ->whereIn('status', ['completed', 'passed', 'failed'])
+            ->sortByDesc('id')
+            ->unique('test_id')
+            ->keyBy(fn (TestAttempt $attempt) => (int) $attempt->test_id);
+
+        if ($requiredTestIds->isNotEmpty()) {
+            $missingTests = $requiredTests
+                ->filter(fn (Test $test) => ! $completedAttempts->has((int) $test->id))
+                ->values();
+
+            $relevantAttempts = $requiredTestIds
+                ->map(fn (int $id) => $completedAttempts->get($id))
+                ->filter()
+                ->values();
+
+            $allTestsCompleted = $missingTests->isEmpty();
+            $totalRequired = $requiredTestIds->count();
+            $completedCount = $relevantAttempts->count();
+            $missingTestTitles = $missingTests->pluck('title')->values()->all();
+        } else {
+            $relevantAttempts = $completedAttempts->values();
+            $allTestsCompleted = $relevantAttempts->isNotEmpty();
+            $totalRequired = $relevantAttempts->count();
+            $completedCount = $relevantAttempts->count();
+            $missingTestTitles = [];
+        }
+
+        $hasPendingEssay = false;
+        $failedTests = [];
+        $passedTests = [];
+
+        foreach ($relevantAttempts as $attempt) {
+            $unreviewedEssayCount = $attempt->relationLoaded('answers')
+                ? $attempt->answers->count()
+                : $attempt->answers()
+                    ->whereNull('reviewed_by')
+                    ->whereHas('question', fn ($qq) => $qq->where('question_type', 'essay'))
+                    ->count();
+
+            if ($unreviewedEssayCount > 0) {
+                $hasPendingEssay = true;
+            }
+
+            $entry = [
+                'id'            => (int) $attempt->test_id,
+                'title'         => $attempt->test?->title ?? 'Tes Online',
+                'score'         => round((float) ($attempt->total_score ?? 0), 2),
+                'passing_score' => round((float) ($attempt->test?->passing_score ?? 0), 2),
+            ];
+
+            if ($attempt->status === 'failed') {
+                $failedTests[] = $entry;
+            } elseif ($attempt->status === 'passed') {
+                $passedTests[] = $entry;
+            }
+        }
+
+        $hasFailedTest = ! empty($failedTests);
+        $hasPassedKkmTest = ! empty($passedTests);
+
+        return [
+            'all_tests_completed' => $allTestsCompleted,
+            'total_required'      => $totalRequired,
+            'completed_count'     => $completedCount,
+            'missing_test_titles' => $missingTestTitles,
+            'has_pending_essay'   => $hasPendingEssay,
+            'has_failed_test'     => $hasFailedTest,
+            'has_passed_kkm_test' => $hasPassedKkmTest,
+            'all_kkm_passed'      => $allTestsCompleted && ! $hasPendingEssay && ! $hasFailedTest && $hasPassedKkmTest,
+            'failed_tests'        => $failedTests,
+            'passed_tests'        => $passedTests,
+        ];
     }
 }

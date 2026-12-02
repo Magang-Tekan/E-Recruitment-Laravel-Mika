@@ -7,6 +7,7 @@ use App\Models\Job;
 use App\Models\JobApplication;
 use App\Models\Setting;
 use App\Models\Test;
+use App\Models\TestCategory;
 use App\Models\QuestionBank;
 use Illuminate\Support\Facades\DB;
 
@@ -50,9 +51,21 @@ class TestController extends Controller
             'passing_score' => 'required|numeric|min:0|max:100',
             'total_questions' => 'required|integer|min:1',
             'is_random' => 'nullable|boolean',
+            'is_active' => 'nullable|boolean',
+            'enabled_packages' => 'nullable|array',
+            'enabled_packages.*' => 'integer|in:1,2,3,4',
             'selected_questions' => 'nullable|array',
             'selected_questions.*' => 'exists:question_banks,id',
         ]);
+
+        $category = TestCategory::find($request->category_id);
+        $isFat = Test::isFatSignature($category?->name, $request->title);
+        $enabledPackages = $isFat ? Test::normalizeEnabledPackages($request->input('enabled_packages')) : null;
+        if ($isFat && $request->boolean('enabled_packages_submitted') && empty($enabledPackages)) {
+            return redirect()->route('admin.test')
+                ->withInput()
+                ->with('error', 'Minimal 1 paket soal FAT (Paket 1–4) harus diaktifkan.');
+        }
 
         try {
             DB::beginTransaction();
@@ -79,6 +92,8 @@ class TestController extends Controller
                 'passing_score' => $request->passing_score,
                 'total_questions' => $totalQuestions,
                 'is_random' => $request->boolean('is_random'),
+                'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
+                'enabled_packages' => $enabledPackages,
             ]);
 
             // Sync many-to-many jobs
@@ -122,9 +137,21 @@ class TestController extends Controller
             'passing_score' => 'required|numeric|min:0|max:100',
             'total_questions' => 'required|integer|min:1',
             'is_random' => 'nullable|boolean',
+            'is_active' => 'nullable|boolean',
+            'enabled_packages' => 'nullable|array',
+            'enabled_packages.*' => 'integer|in:1,2,3,4',
             'selected_questions' => 'nullable|array',
             'selected_questions.*' => 'exists:question_banks,id',
         ]);
+
+        $category = TestCategory::find($request->category_id);
+        $isFat = Test::isFatSignature($category?->name, $request->title);
+        $enabledPackages = $isFat ? Test::normalizeEnabledPackages($request->input('enabled_packages')) : null;
+        if ($isFat && $request->boolean('enabled_packages_submitted') && empty($enabledPackages)) {
+            return redirect()->route('admin.test')
+                ->withInput()
+                ->with('error', 'Minimal 1 paket soal FAT (Paket 1–4) harus diaktifkan.');
+        }
 
         try {
             DB::beginTransaction();
@@ -153,6 +180,8 @@ class TestController extends Controller
                 'passing_score' => $request->passing_score,
                 'total_questions' => $totalQuestions,
                 'is_random' => $request->boolean('is_random'),
+                'is_active' => $request->has('is_active') ? $request->boolean('is_active') : $test->is_active,
+                'enabled_packages' => $isFat ? ($request->boolean('enabled_packages_submitted') ? $enabledPackages : $test->enabled_packages) : null,
             ]);
 
             // Sync many-to-many jobs

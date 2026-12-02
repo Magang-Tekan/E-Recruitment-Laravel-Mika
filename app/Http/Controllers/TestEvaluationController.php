@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\TestAttempt;
 use App\Models\TestAnswer;
+use App\Models\JobApplication;
+use App\Models\ApplicationStatusHistory;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Log;
@@ -670,8 +672,14 @@ class TestEvaluationController extends Controller
             // ========================================================
             // DOUBLE APPROVAL TAHAP 2: EVALUASI UJIAN ONLINE
             // ========================================================
+            $blockedApprovalReason = null;
+
             if ($attempt->jobApplication) {
                 $app = $attempt->jobApplication;
+                $multiOutcome = $app->evaluateOnlineTestOutcome();
+                $allTestsReadyForShortlist = $multiOutcome['all_tests_completed']
+                    && ! $multiOutcome['has_pending_essay']
+                    && ! $multiOutcome['has_failed_test'];
                 $customNotes = $request->input('application_notes');
                 $testDecision = $request->input('test_decision');
                 $newStatus = $request->input('application_status');
@@ -690,15 +698,15 @@ class TestEvaluationController extends Controller
                             ? $customNotes
                             : 'Nilai ujian teknis mencapai KKM (' . number_format($totalScore, 1) . ' / KKM: ' . number_format($passingScore, 0) . '). Rekomendasi lolos tahap teknis.';
 
-                        // Cek apakah HR sudah menyetujui sebelumnya (Double Approval Terpenuhi)
-                        if ($app->test_admin_approval === 'approved') {
+                        // Cek apakah HR sudah menyetujui sebelumnya DAN seluruh rangkaian tes memenuhi syarat
+                        if ($app->test_admin_approval === 'approved' && $allTestsReadyForShortlist) {
                             $updatedStatus = 'Shortlisted';
                             $finalNotes = 'Double Approved: Hasil tes disetujui oleh Recruiter Teknis & HR/Admin. Siap untuk dijadwalkan wawancara.';
                             $historyNotes = '[Double Approved: Lolos Ujian Online]. Kedua pihak (Recruiter & HR) telah menyetujui hasil ujian kandidat.';
                             $app->status = $updatedStatus;
                             $app->notes = $finalNotes;
                         } else {
-                            $historyNotes = '[Persetujuan 1: Recruiter Teknis Disetujui] oleh ' . ($user->name ?? 'Recruiter') . ' (Total Nilai: ' . number_format($totalScore, 1) . '). Menunggu persetujuan psikotes & kuota dari HR/Admin.';
+                            $historyNotes = '[Persetujuan 1: Recruiter Teknis Disetujui] oleh ' . ($user->name ?? 'Recruiter') . ' (Total Nilai: ' . number_format($totalScore, 1) . '). Menunggu kelengkapan/verifikasi seluruh tes & HR/Admin.';
                         }
                     } else {
                         // Di bawah KKM
@@ -741,30 +749,42 @@ class TestEvaluationController extends Controller
                         $historyNotes = '[Admin Override: Lolos Ujian & Siap Wawancara (Hak Veto HR)]. ' . ($customNotes ? 'Catatan: ' . $customNotes : '');
                     } elseif ($testDecision === 'approved') {
                         // Persetujuan HR Normal
-                        $app->test_admin_approval = 'approved';
-                        $app->test_admin_notes = $customNotes ?: 'Persetujuan HR: Hasil psikotes (DISC & PAPI) serta evaluasi ujian disetujui.';
-                        $app->test_admin_approved_at = now();
-                        $app->test_admin_id = $reviewerId;
-
-                        // Otomatis luluskan Recruiter jika tes ini tidak memiliki esai dan status lulus otomatis
-                        $hasUnreviewedEssay = $attempt->answers->contains(function ($ans) {
-                            return $ans->question && $ans->question->question_type === 'essay' && is_null($ans->reviewed_by);
-                        });
-
-                        if ($app->test_recruiter_approval === 'approved' || ($status === 'passed' && !$hasUnreviewedEssay)) {
-                            if ($app->test_recruiter_approval !== 'approved' && $status === 'passed') {
-                                $app->test_recruiter_approval = 'approved';
-                                $app->test_recruiter_approved_at = now();
-                                $app->test_recruiter_id = $reviewerId;
-                                $app->test_recruiter_notes = 'Lolos nilai passing score otomatis.';
-                            }
-
-                            $updatedStatus = 'Shortlisted';
-                            $finalNotes = $customNotes ?: 'Selamat! Anda dinyatakan lolos tahap evaluasi ujian (Double Approved) dan masuk ke dalam daftar kandidat terpilih (Shortlisted). Kami akan segera menginformasikan jadwal wawancara.';
-                            $historyNotes = '[Double Approved: Lolos Ujian Online]. Kedua pihak (Recruiter Teknis & HR) telah menyetujui hasil ujian kandidat. Siap dijadwalkan wawancara.';
+                        if ($multiOutcome['has_failed_test']) {
+                            $failedNames = implode(', ', array_map(
+                                fn (array $t) => $t['title'] . ' (' . number_format($t['score'], 1) . ' / KKM ' . number_format($t['passing_score'], 0) . ')',
+                                $multiOutcome['failed_tests']
+                            ));
+                            $blockedApprovalReason = "Nilai/evaluasi tersimpan, namun lamaran belum dapat diloloskan via Persetujuan Normal karena terdapat tes di bawah KKM: {$failedNames}. Gunakan Tolak Hasil Ujian atau Admin Override.";
+                            $historyNotes = "[Persetujuan Normal Ditahan] Masih terdapat tes di bawah KKM ({$failedNames}).";
                         } else {
-                            $finalNotes = $customNotes ?: 'Hasil psikotes disetujui oleh HR. Menunggu konfirmasi koreksi teknis Recruiter.';
-                            $historyNotes = '[Persetujuan 2: HR Disetujui]. Verifikasi hasil psikotes & kepribadian disetujui. Menunggu konfirmasi nilai/koreksi teknis Recruiter.';
+                            $app->test_admin_approval = 'approved';
+                            $app->test_admin_notes = $customNotes ?: 'Persetujuan HR: Hasil psikotes (DISC & PAPI) serta evaluasi ujian disetujui.';
+                            $app->test_admin_approved_at = now();
+                            $app->test_admin_id = $reviewerId;
+
+                            // Otomatis luluskan Recruiter jika tes ini tidak memiliki esai dan status lulus otomatis
+                            $hasUnreviewedEssay = $attempt->answers->contains(function ($ans) {
+                                return $ans->question && $ans->question->question_type === 'essay' && is_null($ans->reviewed_by);
+                            });
+
+                            if (($app->test_recruiter_approval === 'approved' || ($status === 'passed' && !$hasUnreviewedEssay)) && $allTestsReadyForShortlist) {
+                                if ($app->test_recruiter_approval !== 'approved' && $status === 'passed') {
+                                    $app->test_recruiter_approval = 'approved';
+                                    $app->test_recruiter_approved_at = now();
+                                    $app->test_recruiter_id = $reviewerId;
+                                    $app->test_recruiter_notes = 'Lolos nilai passing score otomatis.';
+                                }
+
+                                $updatedStatus = 'Shortlisted';
+                                $finalNotes = $customNotes ?: 'Selamat! Anda dinyatakan lolos tahap evaluasi ujian (Double Approved) dan masuk ke dalam daftar kandidat terpilih (Shortlisted). Kami akan segera menginformasikan jadwal wawancara.';
+                                $historyNotes = '[Double Approved: Lolos Ujian Online]. Kedua pihak (Recruiter Teknis & HR) telah menyetujui hasil ujian kandidat. Siap dijadwalkan wawancara.';
+                            } elseif (!$allTestsReadyForShortlist) {
+                                $finalNotes = $customNotes ?: 'Persetujuan HR tercatat, namun pelamar masih menunggu penyelesaian/penilaian seluruh tes pada lowongan ini.';
+                                $historyNotes = '[Persetujuan HR Tercatat] Menunggu penyelesaian atau penilaian seluruh rangkaian tes pada lowongan.';
+                            } else {
+                                $finalNotes = $customNotes ?: 'Hasil psikotes disetujui oleh HR. Menunggu konfirmasi koreksi teknis Recruiter.';
+                                $historyNotes = '[Persetujuan 2: HR Disetujui]. Verifikasi hasil psikotes & kepribadian disetujui. Menunggu konfirmasi nilai/koreksi teknis Recruiter.';
+                            }
                         }
                     } elseif ($testDecision === 'rejected') {
                         // Penolakan oleh HR
@@ -801,12 +821,12 @@ class TestEvaluationController extends Controller
                         $app->test_admin_approved_at = now();
                         $app->test_admin_id = $reviewerId;
 
-                        if ($app->test_recruiter_approval === 'approved') {
+                        if ($app->test_recruiter_approval === 'approved' && $allTestsReadyForShortlist) {
                             $updatedStatus = 'Shortlisted';
                             $finalNotes = 'Lolos Ujian Seleksi Online (Double Approved). Siap untuk dijadwalkan wawancara.';
                             $historyNotes = '[Double Approved: Lolos Ujian Online]. Nilai teknis & evaluasi HR disetujui.';
                         } else {
-                            $historyNotes = '[Evaluasi Ujian HR: Nilai Lolos KKM]. Menunggu konfirmasi recruiter.';
+                            $historyNotes = '[Evaluasi Ujian HR: Nilai Lolos KKM]. Menunggu kelengkapan rangkaian tes atau konfirmasi recruiter.';
                         }
                     }
 
@@ -873,6 +893,11 @@ class TestEvaluationController extends Controller
                 }
             }
 
+            if ($blockedApprovalReason) {
+                return redirect()->route($redirectRoute)
+                    ->with('error', $blockedApprovalReason);
+            }
+
             return redirect()->route($redirectRoute)
                 ->with('grade_success', $successMsg)
                 ->with('update', $successMsg);
@@ -882,5 +907,165 @@ class TestEvaluationController extends Controller
             return redirect()->route($redirectRoute)
                 ->with('error', 'Gagal menyimpan penilaian essay: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Reset satu sesi tes pelamar (soft delete + audit log) agar pelamar dapat mengulang / memilih paket ulang.
+     */
+    public function resetAttempt(Request $request, string $id)
+    {
+        $user = auth()->user();
+        $isAdmin = $user && ($user->role_id == 1 || in_array(strtolower($user->role?->name ?? ''), ['admin', 'superadmin']));
+        abort_unless($isAdmin, 403, 'Hanya Admin/HR yang berwenang mereset sesi tes pelamar.');
+
+        $attempt = TestAttempt::with([
+            'test:id,title',
+            'jobApplication.job.company',
+            'jobApplication.job.department',
+            'jobApplication.applicantProfile.user',
+        ])->findOrFail($id);
+
+        if ($attempt->attempt_type !== 'applicant' || ! $attempt->jobApplication) {
+            return redirect()->route('admin.test_evaluation')
+                ->with('error', 'Reset sesi tes hanya berlaku untuk sesi ujian pelamar.');
+        }
+
+        if (! $attempt->jobApplication->canResetTestAttempt()) {
+            return redirect()->route('admin.test_evaluation')
+                ->with('error', 'Sesi tes tidak dapat di-reset karena status lamaran sudah memasuki tahap Wawancara, Diterima, atau Dibatalkan.');
+        }
+
+        $request->validate([
+            'reset_reason'    => 'required|string|min:5|max:500',
+            'extend_deadline' => 'nullable|boolean',
+            'extend_mode'     => 'nullable|required_if:extend_deadline,1|in:24h,48h,72h',
+            'send_email'      => 'nullable|boolean',
+        ], [
+            'reset_reason.required' => 'Mohon tuliskan alasan reset sesi tes.',
+            'reset_reason.min'      => 'Alasan reset minimal 5 karakter.',
+        ]);
+
+        $reason = trim((string) $request->input('reset_reason'));
+        $shouldExtend = $request->boolean('extend_deadline');
+        $extendMode = (string) $request->input('extend_mode', '24h');
+        $shouldSendEmail = $request->boolean('send_email');
+
+        $testTitle = $attempt->test?->title ?? 'Tes Online';
+        $pkgLabel = $attempt->package_id ? " (Paket {$attempt->package_id})" : '';
+        $applicantName = $attempt->jobApplication->applicantProfile?->full_name
+            ?? ($attempt->jobApplication->applicantProfile?->user?->name ?? 'Pelamar');
+        $applicantEmail = $attempt->jobApplication->applicantProfile?->user?->email;
+
+        $deadlineInfo = '';
+        $updatedApp = null;
+        $emailNote = '';
+
+        try {
+            DB::beginTransaction();
+
+            $lockedAttempt = TestAttempt::whereKey($attempt->id)->lockForUpdate()->first();
+            $app = JobApplication::with(['job.company', 'job.department', 'applicantProfile.user'])
+                ->whereKey($attempt->job_application_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! $lockedAttempt) {
+                DB::rollBack();
+                return redirect()->route('admin.test_evaluation')
+                    ->with('error', 'Sesi tes ini sudah pernah di-reset sebelumnya.');
+            }
+
+            if (! $app->canResetTestAttempt()) {
+                DB::rollBack();
+                return redirect()->route('admin.test_evaluation')
+                    ->with('error', 'Sesi tes tidak dapat di-reset karena status lamaran sudah berubah.');
+            }
+
+            $oldStatus = $lockedAttempt->status ?? 'in_progress';
+            $oldScore = $lockedAttempt->total_score !== null
+                ? number_format((float) $lockedAttempt->total_score, 1)
+                : '-';
+
+            // Reset keputusan approval tahap tes karena rangkaian tes akan dikerjakan ulang
+            $app->test_recruiter_approval = 'pending';
+            $app->test_recruiter_notes = null;
+            $app->test_recruiter_approved_at = null;
+            $app->test_recruiter_id = null;
+            $app->test_admin_approval = 'pending';
+            $app->test_admin_notes = null;
+            $app->test_admin_approved_at = null;
+            $app->test_admin_id = null;
+
+            if (in_array(strtolower(trim((string) $app->status)), ['rejected', 'shortlisted'], true)) {
+                $app->status = 'Reviewed';
+                $app->test_expired_failed_at = null;
+            }
+
+            if ($shouldExtend) {
+                $baseTime = ($app->test_deadline_at && $app->test_deadline_at->isFuture())
+                    ? $app->test_deadline_at->copy()
+                    : now();
+                $newDeadline = JobApplication::calculateExtendedTestDeadline($extendMode, $baseTime);
+                $deadlineFormatted = $newDeadline->copy()->timezone('Asia/Jakarta')->translatedFormat('l, d F Y • H:i') . ' WIB';
+
+                $app->test_deadline_at = $newDeadline;
+                $app->test_deadline_extended_count = ((int) $app->test_deadline_extended_count) + 1;
+                $deadlineInfo = "Batas waktu tes diperpanjang hingga {$deadlineFormatted}.";
+            }
+
+            $emailNote = "Sesi ujian '{$testTitle}'{$pkgLabel} Anda telah di-reset oleh HR/Admin agar dapat dikerjakan ulang melalui menu Riwayat Lamaran."
+                . ($deadlineInfo !== '' ? " {$deadlineInfo}" : '')
+                . " Catatan: {$reason}.";
+
+            $app->notes = $emailNote;
+            $app->save();
+
+            ApplicationStatusHistory::create([
+                'job_applications_id' => $app->id,
+                'status'              => $app->status,
+                'notes'               => "[Reset Sesi Tes: {$testTitle}{$pkgLabel}] Sesi lama (status: {$oldStatus}, skor: {$oldScore}) di-reset oleh " . ($user->name ?? 'Admin') . ". Alasan: {$reason}." . ($deadlineInfo !== '' ? " {$deadlineInfo}" : ''),
+                'changed_by'          => $user->id,
+                'changed_at'          => now(),
+            ]);
+
+            $lockedAttempt->update([
+                'reset_by'     => $user->id,
+                'reset_at'     => now(),
+                'reset_reason' => $reason,
+            ]);
+            $lockedAttempt->delete();
+
+            $updatedApp = $app;
+
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            return redirect()->route('admin.test_evaluation')
+                ->with('error', 'Gagal mereset sesi tes: ' . $e->getMessage());
+        }
+
+        $successMsg = "Sesi tes '{$testTitle}'{$pkgLabel} milik {$applicantName} berhasil di-reset. Pelamar kini dapat memilih paket dan mengerjakan ulang tes tersebut.";
+        if ($deadlineInfo !== '') {
+            $successMsg .= " {$deadlineInfo}";
+        }
+
+        if ($shouldSendEmail && $applicantEmail && $updatedApp) {
+            try {
+                Mail::to($applicantEmail)->send(
+                    new ApplicationStatusUpdatedMail($updatedApp, $updatedApp->status, $emailNote)
+                );
+                $successMsg .= " Notifikasi email dikirim ke {$applicantEmail}.";
+            } catch (\Throwable $e) {
+                Log::error('Gagal mengirim email reset sesi tes: ' . $e->getMessage(), [
+                    'attempt_id'     => $attempt->id,
+                    'application_id' => $updatedApp->id,
+                    'recipient'      => $applicantEmail,
+                ]);
+            }
+        }
+
+        return redirect()->route('admin.test_evaluation')
+            ->with('update', $successMsg);
     }
 }

@@ -29,6 +29,7 @@ class EmployeeSidebar extends Component
             $userType = $employeeProfile->employee_type ?: 'permanent';
 
             $availableTestsCount = Test::where('test_type', 'employee')
+                ->where('is_active', true)
                 ->where(function ($query) use ($employeeProfile) {
                     $query->where(function ($general) {
                         $general->whereDoesntHave('departments')

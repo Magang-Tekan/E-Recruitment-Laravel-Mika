@@ -288,4 +288,9 @@ class Job extends Model
         return $this->belongsToMany(Test::class, 'job_test', 'job_id', 'test_id')
                     ->withTimestamps();
     }
+
+    public function activeTests()
+    {
+        return $this->tests()->where('tests.is_active', true);
+    }
 }

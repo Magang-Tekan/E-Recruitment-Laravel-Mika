@@ -9,6 +9,9 @@
     isSubmittingDelete: false,
 
     createCategoryId: '{{ old('category_id', '') }}',
+    createTitle: '{{ old('title', '') }}',
+    createIsActive: {{ old('is_active', '1') ? 'true' : 'false' }},
+    createEnabledPackages: {{ json_encode(array_map('strval', old('enabled_packages', ['1', '2', '3', '4']))) }},
     createSelectedQuestions: [],
     createTargetScope: '{{ old('target_scope', old('department_ids') ? 'specific' : 'all') }}',
     createSelectedDepartments: {{ json_encode(array_map('strval', old('department_ids', []))) }},
@@ -24,6 +27,8 @@
         passing_score: '{{ old('passing_score', '70') }}',
         total_questions: '{{ old('total_questions', '10') }}',
         is_random: {{ old('is_random') ? 'true' : 'false' }},
+        is_active: {{ old('is_active', '1') ? 'true' : 'false' }},
+        enabled_packages: {{ json_encode(array_map('strval', old('enabled_packages', ['1', '2', '3', '4']))) }},
         selected_questions: []
     },
 
@@ -57,6 +62,9 @@
         let name = this.categoriesMap[catId] || '';
         return name.toLowerCase().includes('fat');
     },
+    isFatConfig(catId, title) {
+        return this.isFatCategory(catId) || String(title || '').toLowerCase().includes('fat');
+    },
 
     openEditModal(test) {
         let qIds = [];
@@ -74,6 +82,9 @@
         let dur = test.duration_minutes ?? 60;
         let pScore = test.passing_score ?? 60;
         let tQuestions = test.total_questions ?? (qIds.length || 10);
+        let enabledPkgs = (Array.isArray(test.enabled_packages) && test.enabled_packages.length > 0)
+            ? test.enabled_packages.map(String)
+            : ['1', '2', '3', '4'];
 
         this.editData = {
             id: test.id,
@@ -86,6 +97,8 @@
             passing_score: pScore,
             total_questions: tQuestions,
             is_random: Boolean(test.is_random),
+            is_active: test.is_active !== false,
+            enabled_packages: enabledPkgs,
             selected_questions: qIds
         };
         this.showEditModal = true;
@@ -311,9 +324,21 @@
                     <button type="button" wire:click="$set('targetEmployeeType', 'probation')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $targetEmployeeType === 'probation' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-800' }}">
                         Probation
                     </button>
+
+                    <span class="text-gray-300 dark:text-slate-700 mx-1">|</span>
+                    <span class="text-[11px] font-bold text-gray-400 uppercase mr-1">Status:</span>
+                    <button type="button" wire:click="$set('statusFilter', '')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $statusFilter === '' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-800' }}">
+                        Semua
+                    </button>
+                    <button type="button" wire:click="$set('statusFilter', 'active')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $statusFilter === 'active' ? 'bg-emerald-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40' }}">
+                        Aktif
+                    </button>
+                    <button type="button" wire:click="$set('statusFilter', 'inactive')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $statusFilter === 'inactive' ? 'bg-rose-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-950/40' }}">
+                        Nonaktif
+                    </button>
                 </div>
 
-                @if ($search || $companyId || $departmentId || $categoryId || $targetEmployeeType)
+                @if ($search || $companyId || $departmentId || $categoryId || $targetEmployeeType || $statusFilter !== '')
                     <button type="button" wire:click="resetFilters" class="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline inline-flex items-center gap-1 cursor-pointer">
                         <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -329,45 +354,56 @@
     <div class="relative bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
 
         <!-- Livewire Loading Overlay -->
-        <x-table-loading-overlay target="search, companyId, departmentId, categoryId, targetEmployeeType, perPage, previousPage, nextPage, gotoPage, resetFilters" />
+        <x-table-loading-overlay target="search, companyId, departmentId, categoryId, targetEmployeeType, statusFilter, perPage, previousPage, nextPage, gotoPage, resetFilters, toggleActive" />
 
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
                 <thead>
-                    <tr class="border-b border-gray-200 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/50 text-gray-500 dark:text-slate-400 uppercase tracking-wider font-semibold">
-                        <th class="px-6 py-4 w-12">No</th>
-                        <th class="px-6 py-4">Judul Paket Asesmen</th>
-                        <th class="px-6 py-4 min-w-[200px]">Target Departemen & Sasaran</th>
-                        <th class="px-6 py-4">Kategori Soal</th>
-                        <th class="px-6 py-4">Durasi & KKM</th>
-                        <th class="px-6 py-4">Soal & Opsi Acak</th>
-                        <th class="px-6 py-4 text-center">Aksi</th>
+                    <tr class="border-b border-gray-200 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/50 text-gray-500 dark:text-slate-400 uppercase tracking-wider font-semibold text-[11px]">
+                        <th class="px-2.5 py-3 w-10 text-center">No</th>
+                        <th class="px-3 py-3">Judul Paket Asesmen</th>
+                        <th class="px-3 py-3">Target & Sasaran</th>
+                        <th class="px-3 py-3 whitespace-nowrap">Kategori Soal</th>
+                        <th class="px-3 py-3 whitespace-nowrap">Durasi & KKM</th>
+                        <th class="px-3 py-3 whitespace-nowrap">Soal & Acak</th>
+                        <th class="px-3 py-3 text-center whitespace-nowrap">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-slate-800/60 text-gray-700 dark:text-slate-300">
                     @forelse ($tests as $index => $t)
-                        <tr class="hover:bg-gray-50/80 dark:hover:bg-slate-800/40 transition-colors">
-                            <td class="px-6 py-4 font-medium text-gray-500 dark:text-slate-400">
+                        <tr class="hover:bg-gray-50/80 dark:hover:bg-slate-800/40 transition-colors {{ $t->is_active === false ? 'bg-gray-50/40 dark:bg-slate-900/40' : '' }}">
+                            <td class="px-2.5 py-3 text-center font-medium text-gray-500 dark:text-slate-400">
                                 {{ $tests->firstItem() + $index }}
                             </td>
-                            <td class="px-6 py-4 font-bold text-gray-900 dark:text-white">
-                                <div class="flex items-center gap-2.5">
-                                    <div class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center text-indigo-600 dark:text-indigo-400 font-semibold shrink-0">
+                            <td class="px-3 py-3 font-bold">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <div class="w-8 h-8 rounded-lg flex items-center justify-center font-semibold shrink-0 border {{ $t->is_active === false ? 'bg-gray-100 dark:bg-slate-800 border-gray-200 dark:border-slate-700 text-gray-400 dark:text-slate-500' : 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400' }}">
                                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                                         </svg>
                                     </div>
-                                    <div>
-                                        <span class="block font-bold text-gray-900 dark:text-white">{{ $t->title }}</span>
-                                        <span class="text-[11px] text-gray-400 font-normal">{{ $t->attempts_count }} Percobaan Karyawan</span>
+                                    <div class="min-w-0">
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <span class="font-bold leading-snug {{ $t->is_active === false ? 'text-gray-400 dark:text-slate-500' : 'text-gray-900 dark:text-white' }}">{{ $t->title }}</span>
+                                            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap {{ $t->is_active !== false ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-gray-200 text-gray-600 dark:bg-slate-800 dark:text-slate-400' }}">
+                                                {{ $t->is_active !== false ? 'Aktif' : 'Nonaktif' }}
+                                            </span>
+                                        </div>
+                                        <div class="text-[11px] text-gray-400 font-normal mt-0.5 whitespace-nowrap">
+                                            {{ $t->attempts_count }} Percobaan
+                                            @if ($t->isFatTest())
+                                                @php $pkgIds = $t->enabled_packages ?: [1, 2, 3, 4]; @endphp
+                                                &middot; <span class="text-amber-600 dark:text-amber-400 font-semibold">FAT: {{ count($pkgIds) === 4 ? 'Semua Paket' : 'P' . implode(', P', $pkgIds) }}</span>
+                                            @endif
+                                        </div>
                                     </div>
                                 </div>
                             </td>
-                            <td class="px-6 py-4">
-                                <div class="space-y-2 min-w-[200px]">
+                            <td class="px-3 py-3">
+                                <div class="space-y-1.5">
                                     <!-- 1. Departemen -->
                                     <div>
-                                        <div class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 mb-1">
+                                        <div class="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 mb-0.5">
                                             <svg class="w-3 h-3 text-indigo-500 dark:text-indigo-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
                                             </svg>
@@ -377,24 +413,24 @@
                                             $deptCount = $t->departments->count();
                                         @endphp
                                         @if ($deptCount > 0)
-                                            <div class="flex flex-wrap items-center gap-1.5">
+                                            <div class="flex flex-wrap items-center gap-1">
                                                 @foreach ($t->departments->take(2) as $d)
-                                                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/80" title="{{ $d->name }} {{ $d->company ? '('.$d->company->name.')' : '' }}">
+                                                    <span class="inline-block max-w-[165px] truncate px-2 py-0.5 rounded-lg text-[10.5px] font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/80" title="{{ $d->name }} {{ $d->company ? '('.$d->company->name.')' : '' }}">
                                                         {{ $d->name }}
                                                     </span>
                                                 @endforeach
                                                 @if ($deptCount > 2)
-                                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 border border-gray-200 dark:border-slate-700" title="{{ $t->departments->pluck('name')->implode(', ') }}">
+                                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded-lg text-[10px] font-bold bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 border border-gray-200 dark:border-slate-700 whitespace-nowrap" title="{{ $t->departments->pluck('name')->implode(', ') }}">
                                                         +{{ $deptCount - 2 }} lainnya
                                                     </span>
                                                 @endif
                                             </div>
                                         @elseif ($t->department)
-                                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/80">
+                                            <span class="inline-block max-w-[165px] truncate px-2 py-0.5 rounded-lg text-[10.5px] font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/80" title="{{ $t->department->name }}">
                                                 {{ $t->department->name }}
                                             </span>
                                         @else
-                                            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-[#93F514] border border-emerald-200/80 dark:border-emerald-800/80">
+                                            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[10.5px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-[#93F514] border border-emerald-200/80 dark:border-emerald-800/80 whitespace-nowrap">
                                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-[#93F514]"></span>
                                                 Semua Departemen
                                             </span>
@@ -402,88 +438,104 @@
                                     </div>
 
                                     <!-- 2. Sasaran Peserta -->
-                                    <div class="pt-1.5 border-t border-gray-100 dark:border-slate-800/80">
-                                        <div class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 mb-1">
+                                    <div class="pt-1 border-t border-gray-100 dark:border-slate-800/80">
+                                        <div class="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400 mb-0.5">
                                             <svg class="w-3 h-3 text-emerald-500 dark:text-[#93F514] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                                             </svg>
                                             <span>Sasaran</span>
                                         </div>
                                         @if ($t->target_employee_type === 'internship')
-                                            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-200/80 dark:border-amber-800/80">
+                                            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-200/80 dark:border-amber-800/80 whitespace-nowrap">
                                                 <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
                                                 Magang
                                             </span>
                                         @elseif ($t->target_employee_type === 'permanent')
-                                            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-[#93F514] border border-emerald-200/80 dark:border-emerald-800/80">
+                                            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[10.5px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-[#93F514] border border-emerald-200/80 dark:border-emerald-800/80 whitespace-nowrap">
                                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-[#93F514]"></span>
                                                 Karyawan Tetap
                                             </span>
                                         @elseif ($t->target_employee_type === 'contract')
-                                            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/80">
+                                            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[10.5px] font-semibold bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/80 whitespace-nowrap">
                                                 <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
                                                 Karyawan Kontrak
                                             </span>
                                         @elseif ($t->target_employee_type === 'probation')
-                                            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200/80 dark:border-purple-800/80">
+                                            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[10.5px] font-semibold bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200/80 dark:border-purple-800/80 whitespace-nowrap">
                                                 <span class="w-1.5 h-1.5 rounded-full bg-purple-500"></span>
                                                 Probation
                                             </span>
                                         @else
-                                            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium bg-gray-50 dark:bg-slate-800/80 text-gray-600 dark:text-slate-300 border border-gray-200/80 dark:border-slate-700">
+                                            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[10.5px] font-medium bg-gray-50 dark:bg-slate-800/80 text-gray-600 dark:text-slate-300 border border-gray-200/80 dark:border-slate-700 whitespace-nowrap">
                                                 <span class="w-1.5 h-1.5 rounded-full bg-gray-400"></span>
-                                                Semua Karyawan & Magang
+                                                Semua Karyawan
                                             </span>
                                         @endif
                                     </div>
                                 </div>
                             </td>
-                            <td class="px-6 py-4">
-                                <span class="inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-medium bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800">
+                            <td class="px-3 py-3 whitespace-nowrap">
+                                <span class="inline-block max-w-[155px] truncate whitespace-nowrap px-2.5 py-1 rounded-lg text-[11px] font-medium bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800" title="{{ $t->category->name ?? '-' }}">
                                     {{ $t->category->name ?? '-' }}
                                 </span>
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-3 py-3 whitespace-nowrap">
                                 <div class="space-y-0.5">
-                                    <div class="flex items-center gap-1.5 text-gray-800 dark:text-slate-200 font-semibold">
-                                        <svg class="w-3.5 h-3.5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <div class="flex items-center gap-1 text-gray-800 dark:text-slate-200 font-semibold whitespace-nowrap">
+                                        <svg class="w-3.5 h-3.5 text-amber-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                                         </svg>
-                                        {{ $t->duration_minutes }} Menit
+                                        <span>{{ $t->duration_minutes }} Menit</span>
                                     </div>
-                                    <div class="text-[11px] text-gray-500 dark:text-slate-400">
+                                    <div class="text-[11px] whitespace-nowrap">
                                         @if (str_contains(strtolower($t->category?->name ?? ''), 'disc'))
-                                            <span class="text-purple-600 dark:text-purple-400 font-semibold">Tanpa KKM (DISC)</span>
+                                            <span class="text-purple-600 dark:text-purple-400 font-semibold">Tanpa KKM</span>
                                         @else
-                                            KKM: <span class="font-bold text-emerald-600 dark:text-emerald-400">{{ (float) $t->passing_score }}%</span>
+                                            <span class="text-emerald-600 dark:text-emerald-400 font-semibold">KKM: {{ number_format($t->passing_score, 0) }}%</span>
                                         @endif
                                     </div>
                                 </div>
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-3 py-3 whitespace-nowrap">
                                 <div class="space-y-1">
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300 border border-gray-200 dark:border-slate-700">
-                                        {{ $t->questions_count }} Soal Terikat
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 whitespace-nowrap">
+                                        {{ $t->questions_count }}/{{ $t->total_questions }} Soal
                                     </span>
-                                    <span class="block text-[11px] {{ $t->is_random ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-400' }} font-medium">
-                                        {{ $t->is_random ? '✓ Urutan Diacak' : '— Urutan Tetap' }}
-                                    </span>
+                                    <div>
+                                        @if ($t->is_random)
+                                            <span class="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium whitespace-nowrap">
+                                                <svg class="w-3 h-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                                </svg>
+                                                <span>Diacak</span>
+                                            </span>
+                                        @else
+                                            <span class="inline-flex items-center gap-1 text-[11px] text-gray-400 font-medium whitespace-nowrap">
+                                                Urutan Tetap
+                                            </span>
+                                        @endif
+                                    </div>
                                 </div>
                             </td>
-                            <td class="px-6 py-4 text-right">
-                                <div class="flex items-center justify-end gap-1.5">
-                                    <button @click="openDetailModal({{ json_encode($t) }})" class="p-1.5 rounded-lg text-gray-400 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors" title="Detail Ujian">
+                            <td class="px-3 py-3 text-right whitespace-nowrap">
+                                <div class="flex items-center justify-end gap-1 flex-nowrap">
+                                    <button type="button" wire:click="toggleActive({{ $t->id }})" wire:loading.attr="disabled"
+                                        class="inline-flex items-center justify-center w-[78px] py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap {{ $t->is_active !== false ? 'text-amber-700 bg-amber-50 hover:bg-amber-100 border-amber-200 dark:text-amber-300 dark:bg-amber-950/40 dark:border-amber-800/70' : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-200 dark:text-emerald-300 dark:bg-emerald-950/40 dark:border-emerald-800/70' }}"
+                                        title="{{ $t->is_active !== false ? 'Nonaktifkan Paket Asesmen' : 'Aktifkan Paket Asesmen' }}">
+                                        {{ $t->is_active !== false ? 'Nonaktifkan' : 'Aktifkan' }}
+                                    </button>
+                                    <button @click="openDetailModal({{ json_encode($t) }})" class="p-1 rounded-lg text-gray-400 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors" title="Detail Ujian">
                                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                                         </svg>
                                     </button>
-                                    <button @click="openEditModal({{ json_encode($t) }})" class="p-1.5 rounded-lg text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors" title="Edit Ujian">
+                                    <button @click="openEditModal({{ json_encode($t) }})" class="p-1 rounded-lg text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors" title="Edit Ujian">
                                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                                         </svg>
                                     </button>
-                                    <button @click="openDeleteModal({{ json_encode($t) }})" class="p-1.5 rounded-lg text-gray-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors" title="Hapus Ujian">
+                                    <button @click="openDeleteModal({{ json_encode($t) }})" class="p-1 rounded-lg text-gray-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors" title="Hapus Ujian">
                                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                                         </svg>
@@ -673,7 +725,7 @@
                             <label for="create_title" class="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1">
                                 Judul Paket Asesmen <span class="text-rose-500">*</span>
                             </label>
-                            <input type="text" name="title" id="create_title" value="{{ old('title') }}" required placeholder="Contoh: Evaluasi Kepribadian DISC Karyawan 2026" class="w-full px-3 py-2 text-xs rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-gray-200 focus:ring-2 focus:ring-indigo-500 focus:outline-none transition">
+                            <input type="text" name="title" id="create_title" x-model="createTitle" required placeholder="Contoh: Evaluasi Kepribadian DISC Karyawan 2026" class="w-full px-3 py-2 text-xs rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-gray-200 focus:ring-2 focus:ring-indigo-500 focus:outline-none transition">
                             @error('title')
                                 <p class="mt-1 text-[11px] text-rose-500">{{ $message }}</p>
                             @enderror
@@ -746,6 +798,13 @@
                                 </label>
                             </div>
                         </div>
+
+                        @include('livewire.admin.partials.fat-packages-fields', [
+                            'categoryModel' => 'createCategoryId',
+                            'titleModel'    => 'createTitle',
+                            'activeModel'   => 'createIsActive',
+                            'packagesModel' => 'createEnabledPackages',
+                        ])
 
                         <!-- Question Picker Section -->
                         <div class="space-y-3 pt-3 border-t border-gray-100 dark:border-slate-800">
@@ -1024,6 +1083,13 @@
                                 </label>
                             </div>
                         </div>
+
+                        @include('livewire.admin.partials.fat-packages-fields', [
+                            'categoryModel' => 'editData.category_id',
+                            'titleModel'    => 'editData.title',
+                            'activeModel'   => 'editData.is_active',
+                            'packagesModel' => 'editData.enabled_packages',
+                        ])
 
                         <!-- Question Picker Section -->
                         <div class="space-y-3 pt-3 border-t border-gray-100 dark:border-slate-800">

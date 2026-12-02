@@ -615,6 +615,65 @@
             color: #0F172A !important;
         }
 
+        /* Peringatan & Checklist Domisili vs Jarak (Light Mode) */
+        html.light-mode .confirm-domicile-box {
+            background-color: #FFFBEB !important;
+            background: #FFFBEB !important;
+            border: 1px solid #FCD34D !important;
+            color: #78350F !important;
+        }
+
+        html.light-mode .confirm-domicile-title,
+        html.light-mode .confirm-domicile-title svg {
+            color: #B45309 !important;
+        }
+
+        html.light-mode .confirm-domicile-text {
+            color: #78350F !important;
+        }
+
+        html.light-mode .confirm-domicile-highlight {
+            color: #451A03 !important;
+            font-weight: 700 !important;
+        }
+
+        html.light-mode .confirm-domicile-subtext {
+            color: #92400E !important;
+        }
+
+        html.light-mode .confirm-domicile-link {
+            color: #B45309 !important;
+        }
+
+        html.light-mode .confirm-domicile-link:hover {
+            color: #78350F !important;
+        }
+
+        html.light-mode .confirm-domicile-check-box {
+            background-color: #FFFBEB !important;
+            background: #FFFBEB !important;
+            border: 1px solid #FDE68A !important;
+        }
+
+        html.light-mode .confirm-domicile-checkbox {
+            background-color: #FFFFFF !important;
+            border: 1.5px solid #D97706 !important;
+            accent-color: #D97706 !important;
+        }
+
+        html.light-mode .confirm-domicile-checkbox:checked {
+            background-color: #D97706 !important;
+            border-color: #D97706 !important;
+        }
+
+        html.light-mode .confirm-domicile-check-text {
+            color: #78350F !important;
+        }
+
+        html.light-mode .confirm-domicile-check-box:hover .confirm-domicile-check-text {
+            color: #451A03 !important;
+        }
+
         /* Batal Button */
         html.light-mode .confirm-cancel-btn {
             background-color: #F8FAFC !important;

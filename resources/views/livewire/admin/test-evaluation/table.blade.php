@@ -22,6 +22,46 @@
         extend_reason: '',
         send_email: false
     },
+    showResetAttemptModal: false,
+    isSubmittingResetAttempt: false,
+    resetAttemptData: {
+        id: '',
+        applicant_name: '',
+        job_title: '',
+        test_title: '',
+        package_label: null,
+        status: 'in_progress',
+        score: null,
+        is_completed: false,
+        has_other_completed_test: false,
+        needs_deadline_attention: false,
+        current_deadline: '',
+        reset_reason: '',
+        extend_deadline: false,
+        extend_mode: '24h',
+        send_email: false
+    },
+    openResetAttemptModal(data) {
+        this.isSubmittingResetAttempt = false;
+        this.resetAttemptData = {
+            id: data.id,
+            applicant_name: data.applicant_name || 'Pelamar',
+            job_title: data.job_title || '-',
+            test_title: data.test_title || 'Tes Online',
+            package_label: data.package_label || null,
+            status: data.status || 'in_progress',
+            score: data.score !== undefined ? data.score : null,
+            is_completed: Boolean(data.is_completed),
+            has_other_completed_test: Boolean(data.has_other_completed_test),
+            needs_deadline_attention: Boolean(data.needs_deadline_attention),
+            current_deadline: data.current_deadline || 'Belum diatur',
+            reset_reason: '',
+            extend_deadline: Boolean(data.needs_deadline_attention),
+            extend_mode: '24h',
+            send_email: false
+        };
+        this.showResetAttemptModal = true;
+    },
     openExtendTestModal(data) {
         this.isSubmittingExtendTest = false;
         const isExpiredFailed = Boolean(data.is_expired_failed);
@@ -68,7 +108,8 @@
         test_decision: 'approved',
         send_email: true,
         answers: [],
-        aspect_evaluation: null
+        aspect_evaluation: null,
+        multi_test_summary: null
     },
 
     async fetchAndOpenGradingModal(attemptId, isDisc = false, isPapi = false) {
@@ -148,7 +189,8 @@
             participant_name: att.participant_name || name,
             participant_age: att.participant_age || (app && app.applicant_profile ? app.applicant_profile.age : null),
             participant_gender: att.participant_gender || (app && app.applicant_profile ? app.applicant_profile.gender : null),
-            test_date: att.test_date || att.started_at || null
+            test_date: att.test_date || att.started_at || null,
+            multi_test_summary: att.multi_test_summary || null
         };
         this.showGradingModal = true;
     },
@@ -714,7 +756,7 @@
 
                                 // Sesi ujian pertama untuk tombol evaluasi cepat
                                 $firstAttempt = $appItem->testAttempts->first();
-                                $assignedTestsCount = $appItem->job?->tests?->count() ?? 0;
+                                $assignedTestsCount = $appItem->activeJobTests()->count();
                                 $completedTestsCount = $appItem->testAttempts->whereIn('status', ['completed', 'passed', 'failed'])->pluck('test_id')->unique()->count();
                                 $deadlineWib = $appItem->test_deadline_at ? $appItem->test_deadline_at->copy()->timezone('Asia/Jakarta') : null;
                                 $isAppTestExpired = $appItem->isTestExpired() || $appItem->isExpiredFailed();
@@ -823,21 +865,32 @@
                                                     @endif
                                                 </div>
 
-                                                <div class="shrink-0 flex items-center">
+                                                <div class="shrink-0 flex items-center gap-1">
                                                     @if ($isAttDisc)
                                                         <button type="button" @click="fetchAndOpenGradingModal({{ $attItem->id }}, true, false)"
-                                                            class="px-2.5 py-1 text-xs font-medium rounded-lg text-purple-700 bg-purple-50 hover:bg-purple-100 dark:text-purple-300 dark:bg-purple-950/60 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800/80 transition cursor-pointer">
+                                                            class="inline-flex items-center justify-center w-[62px] py-1 text-xs font-medium rounded-lg text-purple-700 bg-purple-50 hover:bg-purple-100 dark:text-purple-300 dark:bg-purple-950/60 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800/80 transition cursor-pointer">
                                                             Profil
                                                         </button>
                                                     @elseif ($isAttPapi)
                                                         <button type="button" @click="fetchAndOpenGradingModal({{ $attItem->id }}, false, true)"
-                                                            class="px-2.5 py-1 text-xs font-medium rounded-lg text-amber-700 bg-amber-50 hover:bg-amber-100 dark:text-amber-300 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-800/80 transition cursor-pointer">
+                                                            class="inline-flex items-center justify-center w-[62px] py-1 text-xs font-medium rounded-lg text-amber-700 bg-amber-50 hover:bg-amber-100 dark:text-amber-300 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-800/80 transition cursor-pointer">
                                                             Diagram
                                                         </button>
                                                     @else
                                                         <button type="button" @click="fetchAndOpenGradingModal({{ $attItem->id }}, false, false)"
-                                                            class="px-2.5 py-1 text-xs font-medium rounded-lg {{ $attHasUnreviewedEssay ? 'text-amber-700 bg-amber-50 hover:bg-amber-100 dark:text-amber-300 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700' : 'text-indigo-700 bg-indigo-50 hover:bg-indigo-100 dark:text-indigo-300 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800/80' }} border transition cursor-pointer">
+                                                            class="inline-flex items-center justify-center w-[62px] py-1 text-xs font-medium rounded-lg {{ $attHasUnreviewedEssay ? 'text-amber-700 bg-amber-50 hover:bg-amber-100 dark:text-amber-300 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700' : 'text-indigo-700 bg-indigo-50 hover:bg-indigo-100 dark:text-indigo-300 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800/80' }} border transition cursor-pointer">
                                                             {{ $attHasUnreviewedEssay ? 'Koreksi' : 'Detail' }}
+                                                        </button>
+                                                    @endif
+
+                                                    @if ($isAdmin && $appItem->canResetTestAttempt())
+                                                        <button type="button"
+                                                            @click="openResetAttemptModal({{ \Illuminate\Support\Js::from($attItem->resetModalPayload($appItem)) }})"
+                                                            class="inline-flex items-center justify-center w-[26px] h-[26px] rounded-lg text-rose-600 dark:text-rose-400 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800/80 transition cursor-pointer"
+                                                            title="Reset Sesi Tes (Izinkan Pelamar Mengerjakan Ulang)">
+                                                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                                            </svg>
                                                         </button>
                                                     @endif
                                                 </div>
@@ -1080,7 +1133,7 @@
                                                     <span class="text-[11px] font-bold {{ $attItem->status === 'passed' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400' }}">({{ (float)($attItem->total_score ?? 0) }})</span>
                                                 @endif
                                             </div>
-                                            <div class="shrink-0">
+                                            <div class="shrink-0 flex items-center gap-1">
                                                 @if ($isAttDisc)
                                                     <button type="button" @click="fetchAndOpenGradingModal({{ $attItem->id }}, true, false)"
                                                         class="px-2 py-0.5 rounded text-[11px] font-medium text-purple-700 bg-purple-50 hover:bg-purple-100 dark:text-purple-300 dark:bg-purple-950/60 border border-purple-200 dark:border-purple-800/80 transition cursor-pointer">
@@ -1095,6 +1148,17 @@
                                                     <button type="button" @click="fetchAndOpenGradingModal({{ $attItem->id }}, false, false)"
                                                         class="px-2 py-0.5 rounded text-[11px] font-medium {{ $attHasUnreviewedEssay ? 'text-amber-700 bg-amber-50 border-amber-300 dark:border-amber-700' : 'text-indigo-700 bg-indigo-50 border-indigo-200 dark:border-indigo-800/80' }} dark:bg-slate-900 border transition cursor-pointer">
                                                         {{ $attHasUnreviewedEssay ? 'Koreksi' : 'Detail' }}
+                                                    </button>
+                                                @endif
+
+                                                @if ($isAdmin && $appItem->canResetTestAttempt())
+                                                    <button type="button"
+                                                        @click="openResetAttemptModal({{ \Illuminate\Support\Js::from($attItem->resetModalPayload($appItem)) }})"
+                                                        class="inline-flex items-center justify-center w-6 h-6 rounded text-rose-600 dark:text-rose-400 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/80 transition cursor-pointer"
+                                                        title="Reset Sesi Tes (Izinkan Pelamar Mengerjakan Ulang)">
+                                                        <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                                        </svg>
                                                     </button>
                                                 @endif
                                             </div>
@@ -1183,13 +1247,13 @@
             <table class="w-full min-w-[960px] text-left border-collapse table-fixed">
                 <colgroup>
                     <col style="width:40px">
-                    <col style="width:19%">
-                    <col style="width:14%">
-                    <col style="width:16%">
+                    <col style="width:18%">
+                    <col style="width:13%">
+                    <col style="width:15%">
                     <col style="width:12%">
                     <col style="width:11%">
                     <col style="width:13%">
-                    <col style="width:160px">
+                    <col style="width:196px">
                 </colgroup>
                 <thead>
                     <tr class="border-b border-gray-200 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/50 text-gray-500 dark:text-slate-400 uppercase tracking-wider font-semibold text-[11px]">
@@ -1462,7 +1526,7 @@
                                 </div>
                             </td>
                             @php
-                                $jobHasAssignedTests = $jobApp && $jobApp->job && $jobApp->job->tests && $jobApp->job->tests->isNotEmpty();
+                                $jobHasAssignedTests = $jobApp && $jobApp->activeJobTests()->isNotEmpty();
                                 $hasCompletedAllJobTests = $jobHasAssignedTests && $jobApp->hasCompletedAllTests();
                                 $incompleteJobTestTooltip = !$jobHasAssignedTests
                                     ? 'Belum ada paket tes aktif pada lowongan ini'
@@ -1471,7 +1535,7 @@
                                         : 'Belum selesai semua tes — perpanjangan ditutup (status: ' . ($jobApp->status_label ?? 'Diajukan') . ')');
                             @endphp
                             <td class="py-3 px-3 text-center align-middle">
-                                <div class="flex items-center gap-1.5 flex-nowrap w-full">
+                                <div class="flex items-center justify-center gap-1.5 flex-nowrap w-full">
                                     @if ($isAdmin && $jobApp && $jobApp->canExtendTestDeadline())
                                         <button type="button" @click="openExtendTestModal({{ \Illuminate\Support\Js::from($jobApp->extendTestDeadlinePayload()) }})"
                                             class="inline-flex items-center justify-center w-[30px] h-[30px] rounded-lg text-amber-600 dark:text-amber-400 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-800/80 transition shadow-2xs cursor-pointer shrink-0"
@@ -1497,7 +1561,7 @@
                                     @endif
                                     @if ($hasUnreviewedEssay)
                                         <button @click="fetchAndOpenGradingModal({{ $att->id }}, {{ $isDisc ? 'true' : 'false' }}, {{ $isPapi ? 'true' : 'false' }})" 
-                                            class="flex-auto inline-flex items-center justify-center gap-1.5 h-[30px] px-3 rounded-lg text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 border border-amber-500/30 transition shadow-2xs cursor-pointer whitespace-nowrap"
+                                            class="w-[96px] shrink-0 inline-flex items-center justify-center gap-1.5 h-[30px] px-2.5 rounded-lg text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 border border-amber-500/30 transition shadow-2xs cursor-pointer whitespace-nowrap"
                                             title="Buka Lembar Koreksi Esai">
                                             <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
@@ -1506,7 +1570,7 @@
                                         </button>
                                     @elseif ($isDisc)
                                         <button @click="fetchAndOpenGradingModal({{ $att->id }}, true, false)" 
-                                            class="flex-auto inline-flex items-center justify-center gap-1.5 h-[30px] px-3 rounded-lg text-xs font-semibold bg-purple-500/10 text-purple-600 dark:text-purple-400 hover:bg-purple-500/20 border border-purple-500/30 transition shadow-2xs cursor-pointer whitespace-nowrap"
+                                            class="w-[96px] shrink-0 inline-flex items-center justify-center gap-1.5 h-[30px] px-2.5 rounded-lg text-xs font-semibold bg-purple-500/10 text-purple-600 dark:text-purple-400 hover:bg-purple-500/20 border border-purple-500/30 transition shadow-2xs cursor-pointer whitespace-nowrap"
                                             title="Lihat Profil & Analisis Kepribadian DISC">
                                             <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
@@ -1515,7 +1579,7 @@
                                         </button>
                                     @elseif ($isPapi)
                                         <button @click="fetchAndOpenGradingModal({{ $att->id }}, false, true)" 
-                                            class="flex-auto inline-flex items-center justify-center gap-1.5 h-[30px] px-3 rounded-lg text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 border border-amber-500/30 transition shadow-2xs cursor-pointer whitespace-nowrap"
+                                            class="w-[96px] shrink-0 inline-flex items-center justify-center gap-1.5 h-[30px] px-2.5 rounded-lg text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 border border-amber-500/30 transition shadow-2xs cursor-pointer whitespace-nowrap"
                                             title="Lihat Diagram & Analisis PAPI Kostick">
                                             <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -1524,13 +1588,23 @@
                                         </button>
                                     @else
                                         <button @click="fetchAndOpenGradingModal({{ $att->id }}, false, false)" 
-                                            class="flex-auto inline-flex items-center justify-center gap-1.5 h-[30px] px-3 rounded-lg text-xs font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/20 border border-indigo-500/30 transition shadow-2xs cursor-pointer whitespace-nowrap"
+                                            class="w-[96px] shrink-0 inline-flex items-center justify-center gap-1.5 h-[30px] px-2.5 rounded-lg text-xs font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/20 border border-indigo-500/30 transition shadow-2xs cursor-pointer whitespace-nowrap"
                                             title="Periksa Detail Jawaban & Nilai Ujian">
                                             <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                                             </svg>
                                             <span>Periksa</span>
+                                        </button>
+                                    @endif
+                                    @if ($isAdmin && $jobApp && $jobApp->canResetTestAttempt())
+                                        <button type="button"
+                                            @click="openResetAttemptModal({{ \Illuminate\Support\Js::from($att->resetModalPayload($jobApp)) }})"
+                                            class="inline-flex items-center justify-center w-[30px] h-[30px] rounded-lg text-rose-600 dark:text-rose-400 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800/80 transition shadow-2xs cursor-pointer shrink-0"
+                                            title="Reset Sesi Tes (Izinkan Pelamar Mengerjakan Ulang)">
+                                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                            </svg>
                                         </button>
                                     @endif
                                 </div>
@@ -1765,7 +1839,7 @@
 
                                 <!-- Tombol Aksi Evaluasi -->
                                 @php
-                                    $mobileHasAssignedJobTests = $jobApp && $jobApp->job && $jobApp->job->tests && $jobApp->job->tests->isNotEmpty();
+                                    $mobileHasAssignedJobTests = $jobApp && $jobApp->activeJobTests()->isNotEmpty();
                                     $mobileHasCompletedAllJobTests = $mobileHasAssignedJobTests && $jobApp->hasCompletedAllTests();
                                 @endphp
                                 <div class="flex items-center gap-1.5 shrink-0">
@@ -1794,40 +1868,50 @@
                                     @endif
                                     @if ($hasUnreviewedEssay)
                                     <button @click="fetchAndOpenGradingModal({{ $att->id }}, {{ $isDisc ? 'true' : 'false' }}, {{ $isPapi ? 'true' : 'false' }})" 
-                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 border border-amber-500/30 transition shadow-2xs cursor-pointer shrink-0"
+                                        class="inline-flex items-center justify-center gap-1.5 w-[96px] h-8 px-2.5 rounded-xl text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 border border-amber-500/30 transition shadow-2xs cursor-pointer shrink-0"
                                         title="Buka Lembar Koreksi Esai">
-                                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                                         </svg>
                                         <span>Koreksi</span>
                                     </button>
                                 @elseif ($isDisc)
                                     <button @click="fetchAndOpenGradingModal({{ $att->id }}, true, false)" 
-                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-purple-500/10 text-purple-600 dark:text-purple-400 hover:bg-purple-500/20 border border-purple-500/30 transition shadow-2xs cursor-pointer shrink-0"
+                                        class="inline-flex items-center justify-center gap-1.5 w-[96px] h-8 px-2.5 rounded-xl text-xs font-semibold bg-purple-500/10 text-purple-600 dark:text-purple-400 hover:bg-purple-500/20 border border-purple-500/30 transition shadow-2xs cursor-pointer shrink-0"
                                         title="Lihat Profil & Analisis Kepribadian DISC">
-                                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
                                         </svg>
                                         <span>Profil</span>
                                     </button>
                                 @elseif ($isPapi)
                                     <button @click="fetchAndOpenGradingModal({{ $att->id }}, false, true)" 
-                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 border border-amber-500/30 transition shadow-2xs cursor-pointer shrink-0"
+                                        class="inline-flex items-center justify-center gap-1.5 w-[96px] h-8 px-2.5 rounded-xl text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 border border-amber-500/30 transition shadow-2xs cursor-pointer shrink-0"
                                         title="Lihat Diagram & Analisis PAPI Kostick">
-                                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                                         </svg>
                                         <span>Diagram</span>
                                     </button>
                                 @else
                                     <button @click="fetchAndOpenGradingModal({{ $att->id }}, false, false)" 
-                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/20 border border-indigo-500/30 transition shadow-2xs cursor-pointer shrink-0"
+                                        class="inline-flex items-center justify-center gap-1.5 w-[96px] h-8 px-2.5 rounded-xl text-xs font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/20 border border-indigo-500/30 transition shadow-2xs cursor-pointer shrink-0"
                                         title="Periksa Detail Jawaban & Nilai Ujian">
-                                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                                         </svg>
                                         <span>Periksa</span>
+                                    </button>
+                                @endif
+                                @if ($isAdmin && $jobApp && $jobApp->canResetTestAttempt())
+                                    <button type="button"
+                                        @click="openResetAttemptModal({{ \Illuminate\Support\Js::from($att->resetModalPayload($jobApp)) }})"
+                                        class="inline-flex items-center justify-center w-8 h-8 rounded-xl text-rose-600 dark:text-rose-400 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/80 transition shadow-2xs cursor-pointer shrink-0"
+                                        title="Reset Sesi Tes (Izinkan Pelamar Mengerjakan Ulang)">
+                                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                        </svg>
                                     </button>
                                 @endif
                                 </div>
@@ -2069,6 +2153,36 @@
                                 </template>
                             </div>
 
+                            <!-- Ringkasan Status Rangkaian Multi-Tes -->
+                            <template x-if="gradingData.multi_test_summary && (gradingData.multi_test_summary.has_failed_test || !gradingData.multi_test_summary.all_tests_completed || gradingData.multi_test_summary.has_pending_essay)">
+                                <div class="p-3 rounded-xl border text-[11px] space-y-1"
+                                     :class="gradingData.multi_test_summary.has_failed_test ? 'bg-rose-50/90 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/70 text-rose-800 dark:text-rose-200' : 'bg-amber-50/90 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/70 text-amber-800 dark:text-amber-200'">
+                                    <template x-if="gradingData.multi_test_summary.has_failed_test">
+                                        <p class="leading-relaxed">
+                                            <strong class="font-bold">Perhatian Nilai Di Bawah KKM:</strong>
+                                            Terdapat tes gagal KKM pada lamaran ini
+                                            (<span class="font-semibold" x-text="(gradingData.multi_test_summary.failed_tests || []).map(t => t.title + ': ' + t.score + ' / KKM ' + t.passing_score).join(', ')"></span>).
+                                            Persetujuan Normal tidak otomatis meloloskan ke Lolos Ujian; gunakan <strong>Tolak Hasil Ujian</strong> atau <strong>Admin Override</strong> jika tetap meloloskan.
+                                        </p>
+                                    </template>
+                                    <template x-if="!gradingData.multi_test_summary.all_tests_completed">
+                                        <p class="leading-relaxed">
+                                            <strong class="font-bold">Rangkaian Tes Belum Lengkap:</strong>
+                                            Baru <span x-text="gradingData.multi_test_summary.completed_count"></span> dari <span x-text="gradingData.multi_test_summary.total_required"></span> tes selesai
+                                            <span x-show="(gradingData.multi_test_summary.missing_test_titles || []).length > 0">
+                                                (belum dikerjakan: <span class="font-semibold" x-text="(gradingData.multi_test_summary.missing_test_titles || []).join(', ')"></span>)
+                                            </span>.
+                                        </p>
+                                    </template>
+                                    <template x-if="gradingData.multi_test_summary.has_pending_essay">
+                                        <p class="leading-relaxed">
+                                            <strong class="font-bold">Menunggu Koreksi Esai:</strong>
+                                            Masih terdapat jawaban esai pada lamaran ini yang belum dinilai.
+                                        </p>
+                                    </template>
+                                </div>
+                            </template>
+
                             <!-- Pilihan Keputusan Double Approval HR -->
                             <div class="space-y-2 pt-1">
                                 <label class="block text-[11px] font-bold text-gray-700 dark:text-slate-300">
@@ -2079,7 +2193,7 @@
                                 <div class="space-y-2">
                                     <!-- Opsi 1: Setujui HR (Normal Double Approval) -->
                                     <button type="button" 
-                                        @click="gradingData.test_decision = 'approved'; if (gradingData.test_recruiter_approval === 'approved') { gradingData.application_status = 'Shortlisted'; applyTemplate('Shortlisted'); }"
+                                        @click="gradingData.test_decision = 'approved'; if (gradingData.test_recruiter_approval === 'approved' && (!gradingData.multi_test_summary || (!gradingData.multi_test_summary.has_failed_test && gradingData.multi_test_summary.all_tests_completed && !gradingData.multi_test_summary.has_pending_essay))) { gradingData.application_status = 'Shortlisted'; applyTemplate('Shortlisted'); }"
                                         :class="gradingData.test_decision === 'approved' ? 'border-emerald-500 bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 ring-2 ring-emerald-500/20' : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-300 hover:border-emerald-300'"
                                         class="w-full p-2.5 rounded-xl border text-left transition flex items-start justify-between cursor-pointer">
                                         <div>
@@ -3116,5 +3230,6 @@
     </div>
 
     @include('livewire.admin.partials.extend-test-deadline-modal')
+    @include('livewire.admin.partials.reset-test-attempt-modal')
 
 </div>

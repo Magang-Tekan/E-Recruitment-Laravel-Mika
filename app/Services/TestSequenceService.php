@@ -16,7 +16,7 @@ class TestSequenceService
      */
     public static function getOrderedTests(Job $job): Collection
     {
-        return $job->tests()
+        return $job->activeTests()
             ->orderByPivot('created_at', 'asc')
             ->with(['category'])
             ->get();

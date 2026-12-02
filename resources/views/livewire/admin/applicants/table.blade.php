@@ -1070,7 +1070,7 @@
                     @endif
 
                     @php
-                        $mobileHasTests = $app->job && $app->job->tests && $app->job->tests->isNotEmpty();
+                        $mobileHasTests = $app->activeJobTests()->isNotEmpty();
                         $mobileAllDone = $app->hasCompletedAllTests();
                         $mobileTestExpired = $app->isTestExpired();
                         $mobileDeadlineWib = $app->test_deadline_at ? $app->test_deadline_at->copy()->timezone('Asia/Jakarta') : null;
@@ -1517,7 +1517,7 @@
                                                 </span>
                                             </div>
                                             @php
-                                                $desktopHasTests = $app->job && $app->job->tests && $app->job->tests->isNotEmpty();
+                                                $desktopHasTests = $app->activeJobTests()->isNotEmpty();
                                                 $desktopAllDone = $app->hasCompletedAllTests();
                                                 $desktopTestExpired = $app->isTestExpired();
                                                 $desktopDeadlineWib = $app->test_deadline_at ? $app->test_deadline_at->copy()->timezone('Asia/Jakarta') : null;
@@ -1633,7 +1633,7 @@
 
                                         @php
                                             $desktopNormalizedStatus = strtolower(trim($app->status ?? ''));
-                                            $desktopHasTests = $app->job && $app->job->tests && $app->job->tests->isNotEmpty();
+                                            $desktopHasTests = $app->activeJobTests()->isNotEmpty();
                                             $desktopAllTestsDone = $desktopHasTests && $app->hasCompletedAllTests();
                                         @endphp
                                         {{-- Extend Test Deadline (Admin only, Reviewed with unfinished tests) / Completed All Tests badge --}}
