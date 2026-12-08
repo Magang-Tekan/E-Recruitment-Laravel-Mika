@@ -137,6 +137,8 @@ jobs:
 
           # Run only migrations that have not already been applied.
           docker compose run --rm -T app php artisan migrate --force </dev/null
+          # Seed default registration flow stages only when the table is still empty.
+          docker compose run --rm -T app php artisan db:seed --class=RegistrationStepSeeder --force </dev/null
 
           docker compose up -d --remove-orphans app web queue scheduler
           docker compose exec -T app php artisan storage:link --force </dev/null
