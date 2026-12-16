@@ -354,15 +354,15 @@
                             </td>
                             <td class="px-6 py-4 text-right">
                                 <div class="flex items-center justify-end gap-1.5">
-                                    <x-admin.action-icon type="edit" @click="openEditModal(@js([
+                                    <x-admin.action-icon type="edit" @click="openEditModal({{ \Illuminate\Support\Js::from([
                                         'id' => $category->id,
                                         'name' => $category->name,
                                         'description' => $category->description
-                                    ]))" title="Edit Kategori" />
-                                    <x-admin.action-icon type="delete" @click="openDeleteModal(@js([
+                                    ]) }})" title="Edit Kategori" />
+                                    <x-admin.action-icon type="delete" @click="openDeleteModal({{ \Illuminate\Support\Js::from([
                                         'id' => $category->id,
                                         'name' => $category->name
-                                    ]))" title="Hapus Kategori" />
+                                    ]) }})" title="Hapus Kategori" />
                                 </div>
                             </td>
                         </tr>

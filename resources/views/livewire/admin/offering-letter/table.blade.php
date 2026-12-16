@@ -648,8 +648,8 @@
                                         </a>
                                     @endif
                                     @if ($item->status !== 'accepted')
-                                        <x-admin.action-icon type="edit" @click='openEditInstant(@json($editPayload))' title="Edit Offering" />
-                                        <x-admin.action-icon type="delete" @click='openDeleteModal(@json($deletePayload))' title="Hapus" />
+                                        <x-admin.action-icon type="edit" @click="openEditInstant({{ \Illuminate\Support\Js::from($editPayload) }})" title="Edit Offering" />
+                                        <x-admin.action-icon type="delete" @click="openDeleteModal({{ \Illuminate\Support\Js::from($deletePayload) }})" title="Hapus" />
                                     @endif
                                 </div>
                             </td>
@@ -773,8 +773,8 @@
                                 ];
                             @endphp
                             <div class="ml-auto flex items-center gap-1.5">
-                                <x-admin.action-icon type="edit" @click='openEditInstant(@json($mobileEditPayload))' title="Edit Offering" />
-                                <x-admin.action-icon type="delete" @click='openDeleteModal(@json($mobileDeletePayload))' title="Hapus" />
+                                <x-admin.action-icon type="edit" @click="openEditInstant({{ \Illuminate\Support\Js::from($mobileEditPayload) }})" title="Edit Offering" />
+                                <x-admin.action-icon type="delete" @click="openDeleteModal({{ \Illuminate\Support\Js::from($mobileDeletePayload) }})" title="Hapus" />
                             </div>
                         @endif
                     </div>

@@ -882,8 +882,8 @@
                             </td>
                             <td class="px-6 py-4 text-right whitespace-nowrap">
                                 <div class="flex items-center justify-end gap-1.5">
-                                    <x-admin.action-icon type="edit" @click="openEditModal(@js($job))" title="Edit" />
-                                    <x-admin.action-icon type="delete" @click="openDeleteModal({ id: {{ $job->id }}, title: @js($job->title), applications_count: {{ (int) ($job->job_applications_count ?? 0) }} })" title="Hapus" />
+                                    <x-admin.action-icon type="edit" @click="openEditModal({{ \Illuminate\Support\Js::from($job) }})" title="Edit" />
+                                    <x-admin.action-icon type="delete" @click="openDeleteModal({ id: {{ $job->id }}, title: {{ \Illuminate\Support\Js::from($job->title) }}, applications_count: {{ (int) ($job->job_applications_count ?? 0) }} })" title="Hapus" />
                                 </div>
                             </td>
                         </tr>
