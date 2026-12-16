@@ -212,7 +212,9 @@
         this.isSubmittingPromote = false;
         const jobType = (data.job_employment_type || '').toLowerCase();
         let defaultType = 'permanent';
-        if (jobType.includes('magang') || jobType.includes('intern')) {
+        if (data.offering_employee_type) {
+            defaultType = data.offering_employee_type;
+        } else if (jobType.includes('magang') || jobType.includes('intern')) {
             defaultType = 'internship';
         } else if (jobType.includes('kontrak') || jobType.includes('contract') || jobType.includes('pkwt')) {
             defaultType = 'contract';
@@ -224,8 +226,9 @@
             applicant_name: data.applicant_name || 'Pelamar',
             job_title: data.job_title || 'Lowongan',
             employee_type: defaultType,
-            contract_start_date: new Date().toISOString().slice(0, 10),
-            contract_end_date: '',
+            contract_start_date: data.offering_join_date || new Date().toISOString().slice(0, 10),
+            contract_end_date: defaultType !== 'permanent' ? (data.offering_contract_end_date || '') : '',
+            has_offering_prefill: Boolean(data.offering_employee_type || data.offering_join_date),
             internal_note: '',
             send_email: true
         };
@@ -896,12 +899,17 @@
         $rowActionPayloads = [];
         foreach ($applications as $rowApp) {
             $deadlineWibRow = $rowApp->test_deadline_at ? $rowApp->test_deadline_at->copy()->timezone('Asia/Jakarta') : null;
+            $rowOffering = $rowApp->offeringLetter;
+            $hasActiveOffering = $rowOffering && !in_array($rowOffering->status, ['rejected', 'expired'], true);
             $rowActionPayloads[$rowApp->id] = [
                 'id'                           => $rowApp->id,
                 'applicant_name'               => $rowApp->applicantProfile->full_name ?? 'Pelamar',
                 'applicant_email'              => $rowApp->applicantProfile->user->email ?? '',
                 'job_title'                    => $rowApp->job->title ?? 'Lowongan',
                 'job_employment_type'          => $rowApp->job->employment_type ?? '',
+                'offering_employee_type'       => $hasActiveOffering ? ($rowOffering->employee_type ?? '') : '',
+                'offering_join_date'           => $hasActiveOffering && $rowOffering->join_date ? $rowOffering->join_date->format('Y-m-d') : '',
+                'offering_contract_end_date'   => $hasActiveOffering && $rowOffering->effective_employee_type !== 'permanent' && $rowOffering->contract_end_date ? $rowOffering->contract_end_date->format('Y-m-d') : '',
                 'job_status'                   => $rowApp->job->status ?? 'Open',
                 'job_quota'                    => (int) ($rowApp->job->quota ?? 0),
                 'job_accepted_count'           => (int) ($rowApp->job->accepted_count ?? 0),
@@ -1645,14 +1653,10 @@
                                         @endif
 
                                         {{-- Detail (eye) icon --}}
-                                        <button @click="fetchAndOpenDetailModal({{ $app->id }})"
-                                                class="shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-lg text-gray-500 hover:text-indigo-600 dark:hover:text-indigo-400 bg-white hover:bg-gray-100 dark:bg-slate-800 dark:hover:bg-slate-700 border border-gray-200 dark:border-slate-700 transition-colors cursor-pointer shadow-2xs"
-                                                title="Lihat Profil Lengkap">
-                                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                                            </svg>
-                                        </button>
+                                        <x-admin.action-icon type="view" size="w-3.5 h-3.5"
+                                            @click="fetchAndOpenDetailModal({{ $app->id }})"
+                                            class="shrink-0 inline-flex items-center justify-center w-7 h-7"
+                                            title="Lihat Profil Lengkap" />
 
                                         {{-- Proses button --}}
                                         <button @click="openStatusModal(getRowPayload({{ $app->id }}))"
@@ -1719,13 +1723,9 @@
                                         @endif
 
                                         {{-- Delete icon --}}
-                                        <button @click="openDeleteModal(getRowPayload({{ $app->id }}))"
-                                                class="shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-lg text-gray-400 hover:text-rose-600 dark:hover:text-rose-400 bg-white hover:bg-rose-50 dark:bg-slate-800 dark:hover:bg-rose-950/40 border border-gray-200 dark:border-slate-700 hover:border-rose-200 dark:hover:border-rose-900/50 transition-colors cursor-pointer shadow-2xs"
-                                                title="Hapus Data Lamaran">
-                                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                            </svg>
-                                        </button>
+                                        <x-admin.action-icon type="delete" size="w-3.5 h-3.5" class="shrink-0"
+                                            @click="openDeleteModal(getRowPayload({{ $app->id }}))"
+                                            title="Hapus Data Lamaran" />
                                     </div>
                                 </td>
                             @endif
@@ -2552,6 +2552,10 @@
                                 <span x-text="promoteData.applicant_name"></span> &middot; <span x-text="promoteData.job_title"></span>
                             </p>
                         </div>
+                    </div>
+
+                    <div x-show="promoteData.has_offering_prefill" x-cloak class="p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 text-[11px] text-emerald-700 dark:text-[#93F514]">
+                        Tipe karyawan dan tanggal kontrak diisi otomatis dari Offering Letter pelamar.
                     </div>
 
                     <div>

@@ -12,6 +12,7 @@ use App\Http\Controllers\EmployeeTestController;
 use App\Http\Controllers\FrontendCompanyController;
 use App\Http\Controllers\FrontendJobController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\InterviewConfirmationController;
 use App\Http\Controllers\InterviewScheduleController;
 use App\Http\Controllers\JobApplicationController;
 use App\Http\Controllers\JobController;
@@ -37,6 +38,17 @@ Route::get('perusahaan/{id}', [FrontendCompanyController::class, 'show'])->name(
 Route::get('lowongan', [FrontendJobController::class, 'index'])->name('jobs.index');
 Route::get('lowongan/{id}', [FrontendJobController::class, 'show'])->name('jobs.show');
 Route::post('lowongan/{id}/apply', [JobApplicationController::class, 'store'])->middleware(['auth'])->name('jobs.apply');
+
+// Konfirmasi Kehadiran Wawancara (Tautan bertoken dari Email & WhatsApp)
+Route::get('wawancara/konfirmasi/{token}', [InterviewConfirmationController::class, 'show'])
+    ->middleware('throttle:30,1')
+    ->name('interview.confirm.show');
+Route::post('wawancara/konfirmasi/{token}', [InterviewConfirmationController::class, 'submit'])
+    ->middleware('throttle:30,1')
+    ->name('interview.confirm.submit');
+Route::get('wawancara/konfirmasi/{token}/whatsapp', [InterviewConfirmationController::class, 'redirectToWhatsappHrd'])
+    ->middleware('throttle:30,1')
+    ->name('interview.wa_hrd');
 
 // Preview CV pelamar dengan nama file asli (bukan nama hash di storage)
 Route::get('cv/{profile}/{filename}', [ApplicantCvDownloadController::class, 'preview'])
@@ -144,6 +156,7 @@ Route::middleware(['auth', 'verified', RoleMiddleware::class.':recruiter'])
 
         // Interview Schedules (Monitoring & evaluasi untuk Recruiter, pembuatan jadwal oleh HR/Admin)
         Route::view('interview-schedules', 'livewire.admin.interview-schedule.index')->name('interview_schedule');
+        Route::view('offering-letters', 'livewire.admin.offering-letter.index')->name('offering_letter');
         Route::put('interview-schedules/{id}', [InterviewScheduleController::class, 'update'])->name('interview_schedule.update');
         Route::delete('interview-schedules/{id}', [InterviewScheduleController::class, 'destroy'])->name('interview_schedule.destroy');
 
@@ -171,6 +184,7 @@ Route::middleware(['auth', 'verified', RoleMiddleware::class.':admin'])
 
         // Interview Schedules
         Route::view('interview-schedules', 'livewire.admin.interview-schedule.index')->name('interview_schedule');
+        Route::view('offering-letters', 'livewire.admin.offering-letter.index')->name('offering_letter');
         Route::post('interview-schedules', [InterviewScheduleController::class, 'store'])->name('interview_schedule.store');
         Route::put('interview-schedules/{id}', [InterviewScheduleController::class, 'update'])->name('interview_schedule.update');
         Route::delete('interview-schedules/{id}', [InterviewScheduleController::class, 'destroy'])->name('interview_schedule.destroy');
@@ -298,6 +312,48 @@ Route::middleware(['auth', 'verified', RoleMiddleware::class.':admin'])
 Route::view('profile', 'profile')
     ->middleware(['auth'])
     ->name('profile');
+
+Route::get('applicant/offering-letter/{id}', \App\Livewire\Applicant\OfferingLetterView::class)
+    ->middleware(['auth'])
+    ->name('applicant.offering_letter.show');
+
+Route::get('offering-letters/{id}/download', function (int $id) {
+    $offeringLetter = \App\Models\OfferingLetter::with([
+        'jobApplication.applicantProfile',
+        'jobApplication.user',
+        'jobApplication.job.company',
+        'jobApplication.job.department',
+        'creator',
+    ])->findOrFail($id);
+    $user = auth()->user();
+    $ownerUserId = $offeringLetter->jobApplication?->applicantProfile?->user_id
+        ?? $offeringLetter->jobApplication?->user?->id;
+    $isStaff = in_array(strtolower($user->role?->name ?? ''), ['admin', 'superadmin', 'hr', 'recruiter']) || in_array((int) $user->role_id, [1, 2]);
+    abort_if(
+        (int) $ownerUserId !== (int) $user->id && !$isStaff,
+        403
+    );
+
+    $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.offering-letter', compact('offeringLetter'))
+        ->setPaper('a4', 'portrait')
+        ->setOption([
+            'isHtml5ParserEnabled' => true,
+            'defaultFont' => 'DejaVu Sans',
+        ]);
+    $filename = 'Offering-Letter-' . str_replace('/', '-', $offeringLetter->letter_number) . '.pdf';
+
+    // Default ke inline preview di browser, jika ada query ?download=1 lakukan direct download
+    if (request()->query('download') == '1') {
+        return $pdf->download($filename);
+    }
+
+    $response = $pdf->stream($filename);
+    $response->headers->set('Cache-Control', 'no-cache, no-store, must-revalidate');
+    $response->headers->set('Pragma', 'no-cache');
+    $response->headers->set('Expires', '0');
+
+    return $response;
+})->middleware(['auth'])->name('offering_letter.download');
 
 Route::get('test-evaluations/{id}/disc-pdf', [TestEvaluationController::class, 'downloadDiscPdf'])
     ->middleware(['auth'])

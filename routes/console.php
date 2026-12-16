@@ -22,3 +22,6 @@ Schedule::command('app:mark-expired-contracts')->dailyAt('00:10')->withoutOverla
 // Jadwal Otomatis Penandaan Gagal bagi Pelamar yang Melewati Batas Waktu Tes Online
 Schedule::command('app:fail-expired-tests')->everyThirtyMinutes()->withoutOverlapping();
 
+// Jadwal Pengingat Konfirmasi Kehadiran Wawancara H-1 (Email & WhatsApp)
+Schedule::command('app:send-interview-reminders')->hourly()->withoutOverlapping();
+

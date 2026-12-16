@@ -2,8 +2,10 @@
 
 namespace App\Livewire\Applicant;
 
+use App\Models\InterviewSchedule;
 use App\Models\JobApplication;
 use App\Services\TestSequenceService;
+use App\Services\WhatsAppService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -22,11 +24,24 @@ class Riwayat extends Component
     public $reopenApplicationId = null;
     public $reopenJobTitle = '';
     public $reopenReason = '';
+    public $showInterviewResponseModal = false;
+    public $interviewResponseScheduleId = null;
+    public $interviewResponseDecision = 'reschedule_requested';
+    public $interviewResponseNotes = '';
+    public $interviewResponseJobTitle = '';
 
     #[On('application-updated')]
     public function refreshList()
     {
         // Refresh component
+    }
+
+    public function mount(): void
+    {
+        $user = Auth::user();
+        if ($user && $user->applicantProfile) {
+            JobApplication::syncExpiredTestFailures(profileId: $user->applicantProfile->id);
+        }
     }
 
     public function openWithdrawModal($id)
@@ -204,6 +219,152 @@ class Riwayat extends Component
         $this->selectedApplicationId = null;
     }
 
+    public function confirmInterviewAttendance(int $scheduleId): void
+    {
+        $user = Auth::user();
+        if (! $user || ! $user->applicantProfile) {
+            return;
+        }
+
+        $schedule = InterviewSchedule::with('jobApplication.job')
+            ->whereHas('jobApplication', function ($q) use ($user) {
+                $q->where('profile_id', $user->applicantProfile->id);
+            })
+            ->find($scheduleId);
+
+        if (! $schedule || ! $schedule->canConfirmAttendance()) {
+            session()->flash('error', __('Jadwal wawancara tidak ditemukan atau sudah tidak aktif untuk dikonfirmasi.'));
+            return;
+        }
+
+        $schedule->recordAttendanceConfirmation(
+            decision: 'confirmed',
+            channel: 'portal',
+            notes: null,
+            actorId: $user->id
+        );
+
+        $token = $schedule->ensureConfirmationToken();
+        session()->flash('interview_wa_hrd_url', route('interview.wa_hrd', [
+            'token'    => $token,
+            'decision' => 'confirmed',
+        ]));
+        session()->flash('interview_confirm_success', __('Kehadiran wawancara Anda untuk posisi :title berhasil dikonfirmasi.', [
+            'title' => $schedule->jobApplication?->job?->title ?? '',
+        ]));
+    }
+
+    public function openInterviewResponseModal(int $scheduleId, string $decision = 'reschedule_requested'): void
+    {
+        $user = Auth::user();
+        if (! $user || ! $user->applicantProfile) {
+            return;
+        }
+
+        $schedule = InterviewSchedule::with('jobApplication.job')
+            ->whereHas('jobApplication', function ($q) use ($user) {
+                $q->where('profile_id', $user->applicantProfile->id);
+            })
+            ->find($scheduleId);
+
+        if (! $schedule || ! $schedule->canConfirmAttendance()) {
+            session()->flash('error', __('Jadwal wawancara tidak ditemukan atau sudah tidak aktif untuk dikonfirmasi.'));
+            return;
+        }
+
+        $this->interviewResponseScheduleId = $schedule->id;
+        $this->interviewResponseDecision = in_array($decision, ['reschedule_requested', 'declined'], true) ? $decision : 'reschedule_requested';
+        $this->interviewResponseNotes = '';
+        $this->interviewResponseJobTitle = $schedule->jobApplication?->job?->title ?? '';
+        $this->resetValidation(['interviewResponseDecision', 'interviewResponseNotes']);
+        $this->showInterviewResponseModal = true;
+    }
+
+    public function closeInterviewResponseModal(): void
+    {
+        $this->showInterviewResponseModal = false;
+        $this->interviewResponseScheduleId = null;
+        $this->interviewResponseDecision = 'reschedule_requested';
+        $this->interviewResponseNotes = '';
+        $this->interviewResponseJobTitle = '';
+        $this->resetValidation(['interviewResponseDecision', 'interviewResponseNotes']);
+    }
+
+    public function submitInterviewResponse(): void
+    {
+        if ($this->persistInterviewResponse(
+            $this->interviewResponseScheduleId,
+            (string) $this->interviewResponseDecision,
+            (string) $this->interviewResponseNotes
+        )) {
+            $this->closeInterviewResponseModal();
+        }
+    }
+
+    public function submitInterviewResponseDirect(int $scheduleId, string $decision, string $notes): bool
+    {
+        $this->interviewResponseScheduleId = $scheduleId;
+        $this->interviewResponseDecision = $decision;
+        $this->interviewResponseNotes = $notes;
+
+        if ($this->persistInterviewResponse($scheduleId, $decision, $notes)) {
+            $this->closeInterviewResponseModal();
+            return true;
+        }
+
+        return false;
+    }
+
+    protected function persistInterviewResponse(?int $scheduleId, string $decision, string $notes): bool
+    {
+        $user = Auth::user();
+        if (! $user || ! $user->applicantProfile) {
+            return false;
+        }
+
+        $this->interviewResponseDecision = $decision;
+        $this->interviewResponseNotes = $notes;
+
+        $this->validate([
+            'interviewResponseDecision' => 'required|in:reschedule_requested,declined',
+            'interviewResponseNotes'    => 'required|string|min:5|max:500',
+        ], [
+            'interviewResponseNotes.required' => __('Mohon tuliskan alasan atau usulan waktu pengganti.'),
+            'interviewResponseNotes.min'      => __('Keterangan minimal 5 karakter.'),
+        ]);
+
+        $schedule = InterviewSchedule::with('jobApplication.job')
+            ->whereHas('jobApplication', function ($q) use ($user) {
+                $q->where('profile_id', $user->applicantProfile->id);
+            })
+            ->find($scheduleId);
+
+        if (! $schedule || ! $schedule->canConfirmAttendance()) {
+            session()->flash('error', __('Jadwal wawancara sudah tidak aktif atau tidak ditemukan.'));
+            $this->closeInterviewResponseModal();
+            return false;
+        }
+
+        $trimmedNotes = trim($notes);
+
+        $schedule->recordAttendanceConfirmation(
+            decision: $decision,
+            channel: 'portal',
+            notes: $trimmedNotes,
+            actorId: $user->id
+        );
+
+        $token = $schedule->ensureConfirmationToken();
+        session()->flash('interview_wa_hrd_url', route('interview.wa_hrd', [
+            'token'    => $token,
+            'decision' => $decision,
+            'notes'    => $trimmedNotes,
+        ]));
+        session()->flash('interview_confirm_success', __('Tanggapan konfirmasi wawancara Anda berhasil dikirim ke tim HR.'));
+
+        return true;
+    }
+
     public function render()
     {
         $user = Auth::user();
@@ -220,14 +381,19 @@ class Riwayat extends Component
         $selectedApplication = null;
 
         if ($applicantProfile) {
-            JobApplication::syncExpiredTestFailures(profileId: $applicantProfile->id);
+            $statsRow = JobApplication::where('profile_id', $applicantProfile->id)
+                ->selectRaw("
+                    COUNT(*) as total,
+                    SUM(CASE WHEN status IN ('Submitted', 'Reviewed', 'Shortlisted', 'Interview', 'applied', 'pending', 'screening') THEN 1 ELSE 0 END) as process_count,
+                    SUM(CASE WHEN status IN ('Accepted', 'accepted') THEN 1 ELSE 0 END) as accepted_count,
+                    SUM(CASE WHEN status IN ('Rejected', 'rejected', 'Withdrawn', 'withdrawn', 'dibatalkan') THEN 1 ELSE 0 END) as rejected_count
+                ")
+                ->first();
 
-            $baseQuery = JobApplication::where('profile_id', $applicantProfile->id);
-
-            $stats['total'] = (clone $baseQuery)->count();
-            $stats['process'] = (clone $baseQuery)->whereIn('status', ['Submitted', 'Reviewed', 'Shortlisted', 'Interview', 'applied', 'pending', 'screening'])->count();
-            $stats['accepted'] = (clone $baseQuery)->whereIn('status', ['Accepted', 'accepted'])->count();
-            $stats['rejected'] = (clone $baseQuery)->whereIn('status', ['Rejected', 'rejected', 'Withdrawn', 'withdrawn', 'dibatalkan'])->count();
+            $stats['total'] = (int) ($statsRow->total ?? 0);
+            $stats['process'] = (int) ($statsRow->process_count ?? 0);
+            $stats['accepted'] = (int) ($statsRow->accepted_count ?? 0);
+            $stats['rejected'] = (int) ($statsRow->rejected_count ?? 0);
 
             $query = JobApplication::with([
                 'job.company', 
@@ -313,12 +479,30 @@ class Riwayat extends Component
             }
         }
 
+        $waService = app(WhatsAppService::class);
+        $hrdWaNumber = $waService->getHrdWhatsappNumber();
+        $interviewHrdWaUrls = [];
+        foreach (($upcomingInterviews ?? collect()) as $upInt) {
+            $token = $upInt->ensureConfirmationToken();
+            $interviewHrdWaUrls[$upInt->id] = route('interview.wa_hrd', ['token' => $token]);
+        }
+        foreach ($applications as $appItem) {
+            foreach (($appItem->interviewSchedules ?? collect()) as $schedItem) {
+                if (! isset($interviewHrdWaUrls[$schedItem->id]) && $schedItem->canConfirmAttendance()) {
+                    $token = $schedItem->ensureConfirmationToken();
+                    $interviewHrdWaUrls[$schedItem->id] = route('interview.wa_hrd', ['token' => $token]);
+                }
+            }
+        }
+
         return view('livewire.applicant.riwayat', [
-            'applications'      => $applications,
+            'applications'        => $applications,
             'selectedApplication' => $selectedApplication,
-            'upcomingInterviews' => $upcomingInterviews ?? collect(),
-            'stats'             => $stats,
-            'testProgressMap'   => $testProgressMap ?? [],
+            'upcomingInterviews'  => $upcomingInterviews ?? collect(),
+            'stats'               => $stats,
+            'testProgressMap'     => $testProgressMap ?? [],
+            'hrdWaNumber'         => $hrdWaNumber,
+            'interviewHrdWaUrls'  => $interviewHrdWaUrls,
         ]);
     }
 }

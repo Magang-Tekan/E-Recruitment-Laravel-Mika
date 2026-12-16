@@ -4,6 +4,7 @@ namespace App\Livewire\Employee;
 
 use App\Models\Test;
 use App\Models\TestAttempt;
+use App\Models\EmployeeTestAccess;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 
@@ -46,6 +47,10 @@ class EmployeeSidebar extends Component
                     $query->whereNull('target_employee_type')
                           ->orWhere('target_employee_type', 'all')
                           ->orWhere('target_employee_type', $userType);
+                })
+                ->whereDoesntHave('employeeAccesses', function ($q) use ($user) {
+                    $q->where('user_id', $user->id)
+                      ->where('is_blocked', true);
                 })
                 ->count();
         }

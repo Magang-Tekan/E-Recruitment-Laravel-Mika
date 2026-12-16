@@ -168,7 +168,7 @@
         this.editData.location = schedule.location || (isOnline ? 'Online (Google Meet)' : '');
         this.editData.meeting_link = schedule.meeting_link || '';
         this.editData.status = schedule.status || 'Scheduled';
-        this.editData.notes = '';
+        this.editData.notes = schedule.notes || '';
         this.showEditModal = true;
     },
 
@@ -187,6 +187,9 @@
         this.completeData.score = '';
         this.completeData.notes = '';
         this.completeData.send_email = true;
+        this.completeData.confirmation_status = schedule.confirmation_status || 'pending';
+        this.completeData.confirmation_channel = schedule.confirmation_channel || '';
+        this.completeData.confirmation_notes = schedule.confirmation_notes || '';
         this.selectedCompleteTemplateId = null;
 
         const app = schedule.job_application || {};
@@ -217,12 +220,12 @@
         this.showDeleteModal = true;
     },
 
-    copyToClipboard(text) {
-        if (!text) return;
-        navigator.clipboard.writeText(text).then(() => {
-            alert('Link meeting berhasil disalin ke clipboard!');
-        });
-    },
+    showHrdWaClientModal: false,
+    hrdWaClientInput: '',
+    isSavingHrdWa: false,
+
+    showReminderClientModal: false,
+    isSendingReminder: false,
     masterMessageTemplates: @js($messageTemplates ?? []),
     selectedCompleteTemplateId: null,
     getCompleteTargetStatus() {
@@ -245,8 +248,117 @@
             .replaceAll('{name}', this.completeData.applicant_name || 'Kandidat')
             .replaceAll('{job}', this.completeData.job_title || 'Posisi')
             .replaceAll('{days}', '1');
+    },
+    reminderClient: {
+        id: null,
+        name: '',
+        email: '',
+        phone: '',
+        confirmation_status: 'pending',
+        last_email_label: 'Belum pernah dikirim',
+        last_wa_label: 'Belum dikirim / belum dicentang',
+        in_cooldown: false,
+        cooldown_minutes: 0,
+        channel: 'both',
+    },
+
+    openHrdWaClientModal(currentNumber) {
+        this.hrdWaClientInput = currentNumber || '';
+        this.isSavingHrdWa = false;
+        this.showHrdWaClientModal = true;
+    },
+
+    openReminderClientModal(payload) {
+        let remainingMinutes = 0;
+        if (payload.last_email_ts) {
+            const cooldownEndMs = (payload.last_email_ts + 300) * 1000;
+            const diffMs = cooldownEndMs - Date.now();
+            if (diffMs > 0) {
+                remainingMinutes = Math.max(1, Math.ceil(diffMs / 60000));
+            }
+        }
+        const inCooldown = remainingMinutes > 0;
+        const hasEmail = Boolean(payload.email);
+        const hasPhone = Boolean(payload.phone);
+
+        this.reminderClient = {
+            id: payload.id,
+            name: payload.name || 'Kandidat',
+            email: payload.email || '',
+            phone: payload.phone || '',
+            confirmation_status: payload.confirmation_status || 'pending',
+            last_email_label: payload.last_email_label || 'Belum pernah dikirim',
+            last_wa_label: payload.last_wa_label || 'Belum dikirim / belum dicentang',
+            in_cooldown: inCooldown,
+            cooldown_minutes: remainingMinutes,
+            channel: (inCooldown && hasPhone) ? 'whatsapp' : (hasEmail ? (hasPhone ? 'both' : 'email') : 'whatsapp'),
+        };
+        this.isSendingReminder = false;
+        this.showReminderClientModal = true;
+    },
+
+    copyToClipboard(text) {
+        if (!text) return;
+        navigator.clipboard.writeText(text).then(() => {
+            alert('Link meeting berhasil disalin ke clipboard!');
+        });
     }
-}" class="space-y-6">
+}" @open-wa-fallback.window="window.open($event.detail.url, '_blank', 'noopener')" class="space-y-6">
+
+    @if (session('create') || session('update'))
+        <div role="status"
+             wire:key="flash-success-{{ hrtime(true) }}"
+             x-data="{ show: true }"
+             x-init="setTimeout(() => show = false, 5000)"
+             x-show="show"
+             x-transition.opacity.duration.300ms
+             class="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-3 text-xs font-semibold">
+            <span>{{ session('create') ?? session('update') }}</span>
+            <button type="button" @click="show = false" class="text-emerald-600 dark:text-emerald-300 hover:opacity-75 cursor-pointer">Tutup</button>
+        </div>
+    @endif
+
+    @if (session('error'))
+        <div role="alert"
+             wire:key="flash-error-{{ hrtime(true) }}"
+             x-data="{ show: true }"
+             x-init="setTimeout(() => show = false, 7000)"
+             x-show="show"
+             x-transition.opacity.duration.300ms
+             class="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 flex items-center justify-between gap-3 text-xs font-semibold">
+            <span>{{ session('error') }}</span>
+            <button type="button" @click="show = false" class="text-rose-600 dark:text-rose-300 hover:opacity-75 cursor-pointer">Tutup</button>
+        </div>
+    @endif
+
+    @if ($isAdmin && session('wa_fallback_url'))
+        <div wire:key="flash-wa-{{ hrtime(true) }}"
+             x-data="{ show: true }"
+             x-init="setTimeout(() => show = false, 10000)"
+             x-show="show"
+             x-transition.opacity.duration.300ms
+             class="p-4 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+            <div class="text-xs text-emerald-900 dark:text-emerald-100">
+                <p class="font-bold">Kirim Undangan Konfirmasi via WhatsApp ke {{ session('wa_candidate_name', 'Kandidat') }}</p>
+                <p class="text-[11px] text-emerald-700 dark:text-emerald-300 mt-0.5">
+                    Gateway WhatsApp API belum dikonfigurasi. Klik tombol di kanan untuk mengirim pesan berisi jadwal &amp; tautan konfirmasi melalui WhatsApp Web/App.
+                </p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <a href="{{ session('wa_fallback_url') }}"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   @click="show = false"
+                   @if (session('wa_schedule_id')) wire:click="markWhatsappSent({{ (int) session('wa_schedule_id') }})" @endif
+                   class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-xs">
+                    <span>Kirim via WhatsApp</span>
+                </a>
+                <button type="button" @click="show = false" class="px-2.5 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:opacity-75 cursor-pointer">
+                    Tutup
+                </button>
+            </div>
+        </div>
+    @endif
 
     <!-- Top Summary Stat Cards -->
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4">
@@ -327,12 +439,17 @@
             </div>
 
             @if ($isAdmin)
-                <button type="button" @click="openCreateModal()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20 dark:bg-[#93F514] dark:hover:bg-[#82dc12] dark:text-black dark:shadow-[#93F514]/20 text-xs font-bold transition active:scale-95 shrink-0 cursor-pointer">
-                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-                    </svg>
-                    <span>Jadwalkan Wawancara</span>
-                </button>
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <button type="button" @click="openHrdWaClientModal('{{ $hrdWaNumber }}')" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-semibold transition cursor-pointer">
+                        <span>WA HRD: +{{ $hrdWaNumber }}</span>
+                    </button>
+                    <button type="button" @click="openCreateModal()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20 dark:bg-[#93F514] dark:hover:bg-[#82dc12] dark:text-black dark:shadow-[#93F514]/20 text-xs font-bold transition active:scale-95 shrink-0 cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                        </svg>
+                        <span>Jadwalkan Wawancara</span>
+                    </button>
+                </div>
             @endif
         </div>
 
@@ -457,10 +574,29 @@
                     <button type="button" wire:click="$set('statusFilter', 'Scheduled')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $statusFilter === 'Scheduled' ? 'bg-blue-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800 hover:bg-blue-50 dark:hover:bg-blue-950/40' }}">
                         Terjadwal
                     </button>
+
+                    <div class="h-4 w-px bg-gray-300 dark:bg-slate-700 mx-1 hidden sm:block"></div>
+
+                    <span class="text-[11px] font-bold text-gray-400 uppercase mr-1">Konfirmasi:</span>
+                    <button type="button" wire:click="$set('confirmationFilter', '')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $confirmationFilter === '' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-800' }}">
+                        Semua
+                    </button>
+                    <button type="button" wire:click="$set('confirmationFilter', 'confirmed')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $confirmationFilter === 'confirmed' ? 'bg-emerald-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40' }}">
+                        Hadir ({{ $stats['confirmed'] }})
+                    </button>
+                    <button type="button" wire:click="$set('confirmationFilter', 'pending')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $confirmationFilter === 'pending' ? 'bg-amber-500 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800 hover:bg-amber-50 dark:hover:bg-amber-950/40' }}">
+                        Menunggu ({{ $stats['pending_confirmation'] }})
+                    </button>
+                    <button type="button" wire:click="$set('confirmationFilter', 'reschedule_requested')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $confirmationFilter === 'reschedule_requested' ? 'bg-orange-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-orange-700 dark:text-orange-400 border border-orange-200 dark:border-orange-800 hover:bg-orange-50 dark:hover:bg-orange-950/40' }}">
+                        Reschedule
+                    </button>
+                    <button type="button" wire:click="$set('confirmationFilter', 'declined')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $confirmationFilter === 'declined' ? 'bg-rose-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-950/40' }}">
+                        Berhalangan
+                    </button>
                 </div>
 
                 <!-- Reset Filter Button -->
-                @if ($search || $companyFilter || $jobFilter || $interviewerFilter || $statusFilter || $timeFilter !== 'all' || $typeFilter !== 'all')
+                @if ($search || $companyFilter || $jobFilter || $interviewerFilter || $statusFilter || $confirmationFilter || $timeFilter !== 'all' || $typeFilter !== 'all')
                     <button type="button" wire:click="resetFilters" class="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline inline-flex items-center gap-1 cursor-pointer">
                         <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -474,26 +610,27 @@
 
     <!-- Card 2: Data Table Section Card -->
     <div class="relative bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
-        <x-table-loading-overlay target="statusFilter, search, companyFilter, jobFilter, interviewerFilter, timeFilter, typeFilter, resetFilters, sortBy, perPage, previousPage, nextPage, gotoPage" />
+        <x-table-loading-overlay target="statusFilter, confirmationFilter, search, companyFilter, jobFilter, interviewerFilter, timeFilter, typeFilter, resetFilters, sortBy, perPage, previousPage, nextPage, gotoPage" />
 
         <!-- Desktop & tablet landscape: tabel penuh -->
         <div class="hidden lg:block overflow-x-auto">
-            <table class="w-full text-left border-collapse min-w-[960px]">
+            <table class="w-full text-left border-collapse table-auto">
                 <thead>
-                    <tr class="border-b border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/30 text-[11px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                        <th class="py-3.5 px-4 sm:px-6">Kandidat & Posisi</th>
-                        <th class="py-3.5 px-4 cursor-pointer select-none hover:text-indigo-600" wire:click="sortBy('interview_date')">
+                    <tr class="border-b border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/30 text-[10.5px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap">
+                        <th class="py-3 pl-4 pr-2.5">Kandidat</th>
+                        <th class="py-3 px-2.5 cursor-pointer select-none hover:text-indigo-600" wire:click="sortBy('interview_date')">
                             <div class="flex items-center gap-1">
-                                <span>Waktu Wawancara</span>
+                                <span>Waktu</span>
                                 @if ($sortField === 'interview_date')
                                     <span>{{ $sortDirection === 'asc' ? '↑' : '↓' }}</span>
                                 @endif
                             </div>
                         </th>
-                        <th class="py-3.5 px-4">Metode & Lokasi</th>
-                        <th class="py-3.5 px-4">Pewawancara</th>
-                        <th class="py-3.5 px-4">Status</th>
-                        <th class="py-3.5 px-4 sm:px-6 text-center">Aksi</th>
+                        <th class="py-3 px-2.5">Lokasi</th>
+                        <th class="py-3 px-2.5">Pewawancara</th>
+                        <th class="py-3 px-2.5">Status</th>
+                        <th class="py-3 px-2.5">Konfirmasi</th>
+                        <th class="py-3 pl-2.5 pr-4 text-center">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-slate-800 text-xs">
@@ -514,65 +651,62 @@
                                 default => 'bg-gray-50 text-gray-700 dark:bg-gray-800 dark:text-gray-300 border-gray-200 dark:border-gray-700',
                             };
                         @endphp
-                        <tr class="hover:bg-gray-50/80 dark:hover:bg-slate-800/40 transition">
+                        <tr wire:key="schedule-row-{{ $schedule->id }}" class="hover:bg-gray-50/80 dark:hover:bg-slate-800/40 transition">
                             
                             <!-- Kandidat & Posisi -->
-                            <td class="py-4 px-4 sm:px-6">
-                                <div class="flex items-center gap-3">
+                            <td class="py-3.5 pl-4 pr-2.5 align-top max-w-[200px]">
+                                <div class="flex items-center gap-2.5 min-w-0">
                                     @php
                                         $candProfile = $schedule->jobApplication?->applicantProfile;
                                         $candPhotoUrl = $candProfile?->photo_url ?? ($candProfile?->user?->avatar ? (\Illuminate\Support\Str::startsWith($candProfile->user->avatar, ['http://', 'https://']) ? $candProfile->user->avatar : asset('storage/' . $candProfile->user->avatar)) : null);
                                         $candName = $candProfile->full_name ?? 'Pelamar Tidak Ditemukan';
                                     @endphp
-                                    <div class="relative w-10 h-10 shrink-0">
+                                    <div class="relative w-9 h-9 shrink-0">
                                         @if ($candPhotoUrl)
-                                            <img src="{{ $candPhotoUrl }}" alt="{{ $candName }}" referrerpolicy="no-referrer" class="w-10 h-10 rounded-full object-cover border border-gray-200 dark:border-slate-700 shadow-sm" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
-                                            <div class="hidden w-10 h-10 rounded-full bg-slate-100 dark:bg-[#14203A] border border-slate-200 dark:border-[#1D2E54] text-slate-800 dark:text-[#93F514] font-bold text-xs items-center justify-center shadow-2xs">
+                                            <img src="{{ $candPhotoUrl }}" alt="{{ $candName }}" referrerpolicy="no-referrer" class="w-9 h-9 rounded-full object-cover border border-gray-200 dark:border-slate-700 shadow-sm" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
+                                            <div class="hidden w-9 h-9 rounded-full bg-slate-100 dark:bg-[#14203A] border border-slate-200 dark:border-[#1D2E54] text-slate-800 dark:text-[#93F514] font-bold text-xs items-center justify-center shadow-2xs">
                                                 {{ strtoupper(substr($candName, 0, 2)) }}
                                             </div>
                                         @else
-                                            <div class="w-10 h-10 rounded-full bg-slate-100 dark:bg-[#14203A] border border-slate-200 dark:border-[#1D2E54] text-slate-800 dark:text-[#93F514] font-bold text-xs flex items-center justify-center shadow-2xs">
+                                            <div class="w-9 h-9 rounded-full bg-slate-100 dark:bg-[#14203A] border border-slate-200 dark:border-[#1D2E54] text-slate-800 dark:text-[#93F514] font-bold text-xs flex items-center justify-center shadow-2xs">
                                                 {{ strtoupper(substr($candName, 0, 2)) }}
                                             </div>
                                         @endif
                                     </div>
                                     <div class="min-w-0">
-                                        <p class="font-bold text-gray-900 dark:text-white truncate">
+                                        <p class="font-bold text-gray-900 dark:text-white truncate" title="{{ $candName }}">
                                             {{ $candName }}
                                         </p>
-                                        <p class="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold truncate">
+                                        <p class="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold truncate" title="{{ $schedule->jobApplication->job->title ?? '-' }}">
                                             {{ $schedule->jobApplication->job->title ?? '-' }}
                                         </p>
-                                        <p class="text-[10px] text-gray-400 truncate">
-                                            {{ $schedule->jobApplication->job->company->name ?? '-' }} • {{ $candProfile->user->email ?? '-' }}
+                                        <p class="text-[10px] text-gray-400 truncate" title="{{ ($schedule->jobApplication->job->company->name ?? '-') . ' • ' . ($candProfile->user->email ?? '-') }}">
+                                            {{ $schedule->jobApplication->job->company->name ?? '-' }}
                                         </p>
                                     </div>
                                 </div>
                             </td>
 
                             <!-- Waktu Wawancara -->
-                            <td class="py-4 px-4 whitespace-nowrap">
+                            <td class="py-3.5 px-2.5 align-top whitespace-nowrap">
                                 <div class="space-y-1">
-                                    <div class="flex items-center gap-1.5 font-bold text-gray-900 dark:text-white">
-                                        <svg class="w-3.5 h-3.5 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                                        </svg>
-                                        <span>{{ $interviewDate->translatedFormat('l, d M Y') }}</span>
+                                    <div class="font-bold text-gray-900 dark:text-white text-[11.5px]">
+                                        {{ $interviewDate->translatedFormat('D, d M Y') }}
                                     </div>
-                                    <div class="flex items-center gap-2">
-                                        <span class="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="text-[11px] font-semibold text-gray-700 dark:text-gray-300">
                                             {{ $interviewDate->translatedFormat('H:i') }} WIB
                                         </span>
                                         @if ($isToday)
-                                            <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 animate-pulse">
+                                            <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300">
                                                 Hari Ini
                                             </span>
                                         @elseif ($isPast)
-                                            <span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 dark:bg-gray-800 text-gray-500">
+                                            <span class="px-1.5 py-0.5 rounded text-[9.5px] font-medium bg-gray-100 dark:bg-gray-800 text-gray-500">
                                                 Lewat
                                             </span>
                                         @else
-                                            <span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400">
+                                            <span class="px-1.5 py-0.5 rounded text-[9.5px] font-medium bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400">
                                                 Mendatang
                                             </span>
                                         @endif
@@ -581,41 +715,38 @@
                             </td>
 
                             <!-- Metode & Lokasi -->
-                            <td class="py-4 px-4">
-                                <div class="space-y-1">
+                            <td class="py-3.5 px-2.5 align-top max-w-[165px]">
+                                <div class="space-y-1 min-w-0">
                                     @if ($isOnline)
                                         <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                                            <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <svg class="w-3 h-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
                                             </svg>
-                                            <span>Online (Video Call)</span>
+                                            <span>Online</span>
                                         </div>
 
                                         @if ($schedule->meeting_link)
-                                            <div class="flex items-center gap-2 pt-0.5">
-                                                <a href="{{ $schedule->meeting_link }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline max-w-[200px] truncate">
-                                                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                                                    </svg>
-                                                    <span class="truncate">{{ $schedule->meeting_link }}</span>
+                                            <div class="flex items-center gap-1 pt-0.5 min-w-0">
+                                                <a href="{{ $schedule->meeting_link }}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline truncate" title="{{ $schedule->meeting_link }}">
+                                                    Link Meeting
                                                 </a>
-                                                <button type="button" @click="copyToClipboard('{{ $schedule->meeting_link }}')" class="p-1 rounded text-gray-400 hover:text-indigo-600 hover:bg-gray-100 dark:hover:bg-slate-800 transition" title="Salin Link Meeting">
-                                                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                <button type="button" @click="copyToClipboard('{{ $schedule->meeting_link }}')" class="p-0.5 rounded text-gray-400 hover:text-indigo-600 hover:bg-gray-100 dark:hover:bg-slate-800 transition shrink-0" title="Salin Link Meeting">
+                                                    <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
                                                     </svg>
                                                 </button>
                                             </div>
                                         @else
-                                            <p class="text-[11px] text-gray-400 italic">Tautan meeting belum diisi</p>
+                                            <p class="text-[10.5px] text-gray-400 italic">Tautan belum diisi</p>
                                         @endif
                                     @else
                                         <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
-                                            <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <svg class="w-3 h-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
                                             </svg>
-                                            <span>Tatap Muka (Offline)</span>
+                                            <span>Offline</span>
                                         </div>
-                                        <p class="text-[11px] text-gray-700 dark:text-gray-300 font-medium line-clamp-2 max-w-xs mt-1">
+                                        <p class="text-[11px] text-gray-700 dark:text-gray-300 font-medium line-clamp-2" title="{{ $schedule->location }}">
                                             {{ $schedule->location }}
                                         </p>
                                     @endif
@@ -623,8 +754,8 @@
                             </td>
 
                             <!-- Pewawancara -->
-                            <td class="py-4 px-4 whitespace-nowrap">
-                                <div class="flex items-center gap-2.5">
+                            <td class="py-3.5 px-2.5 align-top max-w-[135px]">
+                                <div class="flex items-center gap-2 min-w-0">
                                     @php
                                         $interviewerPhoto = $schedule->user?->avatar ?? $schedule->user?->employeeProfile?->photo;
                                         $interviewerPhotoUrl = null;
@@ -641,27 +772,25 @@
                                             {{ strtoupper(substr($schedule->user->name ?? 'U', 0, 1)) }}
                                         </div>
                                     @endif
-                                    <div>
-                                        <p class="font-bold text-gray-800 dark:text-gray-200 text-xs">
+                                    <div class="min-w-0">
+                                        <p class="font-bold text-gray-800 dark:text-gray-200 text-[11.5px] truncate" title="{{ $schedule->user->name ?? '-' }}">
                                             {{ $schedule->user->name ?? '-' }}
                                         </p>
-                                        <p class="text-[10px] text-gray-400">
+                                        <p class="text-[10px] text-gray-400 truncate">
                                             {{ $schedule->user->role->name ?? 'Recruiter/Admin' }}
                                         </p>
                                     </div>
                                 </div>
                             </td>
 
-                            <!-- Status Sesi & Tanda Hasil Keputusan -->
-                            <td class="py-4 px-4 whitespace-nowrap">
-                                <div class="flex flex-col items-start gap-1.5">
-                                    <!-- 1. Status Sesi Jadwal -->
-                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold border {{ $statusClasses }}">
+                            <!-- Status Sesi & Keputusan -->
+                            <td class="py-3.5 px-2.5 align-top whitespace-nowrap">
+                                <div class="flex flex-col items-start gap-1">
+                                    <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold border {{ $statusClasses }}">
                                         <span class="w-1.5 h-1.5 rounded-full {{ strtolower($status) === 'completed' ? 'bg-emerald-500' : (strtolower($status) === 'scheduled' ? 'bg-indigo-500' : (strtolower($status) === 'rescheduled' ? 'bg-amber-500' : 'bg-rose-500')) }}"></span>
                                         {{ $status }}
                                     </span>
 
-                                    <!-- 2. Status Keputusan Pelamar & Double Approval Gate -->
                                     @if ($schedule->jobApplication)
                                         @php
                                             $app = $schedule->jobApplication;
@@ -676,47 +805,35 @@
                                         @endphp
                                         @if ($appStatus === 'accepted')
                                             @if ($isOverride)
-                                                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800 shadow-2xs" title="Diterima melalui Admin Override / Emergency Approval">
-                                                    <span>⚡ Diterima (Override)</span>
+                                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
+                                                    <svg class="w-3 h-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                                                    </svg>
+                                                    <span>Override</span>
                                                 </span>
                                             @else
-                                                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800" title="Kedua belah pihak (Recruiter & HR) telah sepakat menyetujui kandidat">
-                                                    <svg class="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
-                                                    </svg>
+                                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                                                     <span>Double Approved</span>
                                                 </span>
                                             @endif
                                         @elseif ($appStatus === 'rejected')
-                                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
-                                                <svg class="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12" />
-                                                </svg>
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
                                                 <span>Ditolak</span>
                                             </span>
                                         @elseif (strtolower($status) === 'completed')
-                                            <button type="button" @click="openCompleteModal({{ json_encode($schedule) }})" title="Klik untuk melengkapi keputusan double approval" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 hover:border-amber-400 dark:hover:border-amber-600 transition cursor-pointer group">
+                                            <button type="button" @click="openCompleteModal({{ json_encode($schedule) }})" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 cursor-pointer">
                                                 @if ($recruiterApproved && !$adminApproved)
-                                                    <svg class="w-3 h-3 text-amber-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                                                    <span>Menunggu HR (Recruiter ✓)</span>
+                                                    <span>Menunggu HR</span>
                                                 @elseif (!$recruiterApproved && $adminApproved)
-                                                    <svg class="w-3 h-3 text-amber-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                                                    <span>Menunggu Recruiter (HR ✓)</span>
+                                                    <span>Menunggu Recruiter</span>
                                                 @elseif ($recruiterRejected || $adminRejected)
-                                                    <svg class="w-3 h-3 text-rose-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
                                                     <span class="text-rose-600 dark:text-rose-400">Ada Penolakan</span>
                                                 @else
-                                                    <svg class="w-3 h-3 text-amber-500 shrink-0 group-hover:scale-110 transition" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                                    </svg>
                                                     <span>Menunggu Keputusan</span>
                                                 @endif
                                             </button>
                                         @else
-                                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
-                                                <svg class="w-3 h-3 text-indigo-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                                                </svg>
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
                                                 <span>Menunggu Sesi</span>
                                             </span>
                                         @endif
@@ -724,9 +841,66 @@
                                 </div>
                             </td>
 
+                            <!-- Konfirmasi Kehadiran & Channel -->
+                            <td class="py-3.5 px-2.5 align-top max-w-[195px]">
+                                @php
+                                    $confStatus = $schedule->confirmation_status ?? 'pending';
+                                    $confBadgeClass = match ($confStatus) {
+                                        'confirmed'            => 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
+                                        'reschedule_requested' => 'bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300 border-orange-200 dark:border-orange-800',
+                                        'declined'             => 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border-rose-200 dark:border-rose-800',
+                                        default                => 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800',
+                                    };
+                                @endphp
+                                <div class="flex flex-col items-start gap-1.5 min-w-0">
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border whitespace-nowrap {{ $confBadgeClass }}"
+                                          @if($schedule->confirmation_notes) title="{{ $schedule->confirmation_notes }}" @endif>
+                                        <span>{{ $schedule->confirmation_status_label }}</span>
+                                        @if ($schedule->confirmation_channel_label)
+                                            <span class="opacity-80">({{ $schedule->confirmation_channel_label }})</span>
+                                        @endif
+                                    </span>
+
+                                    @if ($schedule->confirmation_notes)
+                                        <span class="text-[10px] text-gray-500 dark:text-gray-400 max-w-full truncate" title="{{ $schedule->confirmation_notes }}">
+                                            "{{ $schedule->confirmation_notes }}"
+                                        </span>
+                                    @endif
+
+                                    <div class="flex items-center gap-1.5 text-[10px] font-semibold">
+                                        <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border {{ $schedule->email_invitation_sent_at ? 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300' : 'bg-gray-50 dark:bg-slate-800 border-gray-200 dark:border-slate-700 text-gray-400' }}">
+                                            Email {{ $schedule->email_invitation_sent_at ? '✓' : '•' }}
+                                        </span>
+
+                                        @if ($isAdmin)
+                                            <button type="button"
+                                                    wire:key="wa-btn-{{ $schedule->id }}-{{ $schedule->whatsapp_invitation_sent_at ? '1' : '0' }}"
+                                                    x-data="{ sent: {{ $schedule->whatsapp_invitation_sent_at ? 'true' : 'false' }} }"
+                                                    @click="sent = !sent"
+                                                    wire:click="toggleWhatsappSent({{ $schedule->id }})"
+                                                    :title="sent ? 'Sudah dikirim via WA (klik untuk batalkan centang)' : 'Centang jika sudah kirim konfirmasi via WA manual'"
+                                                    :class="sent ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300' : 'bg-white dark:bg-slate-800 border-gray-300 dark:border-slate-600 text-gray-600 dark:text-gray-300 hover:border-emerald-400'"
+                                                    class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-semibold transition cursor-pointer">
+                                                <span class="w-3 h-3 rounded-[3px] flex items-center justify-center border"
+                                                      :class="sent ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white dark:bg-slate-900 border-gray-400 dark:border-slate-500'">
+                                                    <svg x-show="sent" class="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                                                    </svg>
+                                                </span>
+                                                <span>WA</span>
+                                            </button>
+                                        @else
+                                            <span class="{{ $schedule->whatsapp_invitation_sent_at ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-400' }}">
+                                                WA {{ $schedule->whatsapp_invitation_sent_at ? '✓' : '•' }}
+                                            </span>
+                                        @endif
+                                    </div>
+                                </div>
+                            </td>
+
                             <!-- Aksi -->
-                            <td class="py-4 px-4 sm:px-6 text-right whitespace-nowrap">
-                                <div class="flex items-center justify-end gap-1.5">
+                            <td class="py-3.5 pl-2.5 pr-4 align-top text-right whitespace-nowrap">
+                                <div class="flex items-center justify-end gap-1">
                                     <!-- Selesaikan Wawancara / Beri Keputusan (Approval & Evaluasi) -->
                                     @php
                                         $canCompleteOrEvaluate = $schedule->status !== 'Completed' || ($schedule->jobApplication && strtolower($schedule->jobApplication->status) === 'interview');
@@ -758,26 +932,46 @@
                                     @endif
 
                                     @if ($isAdmin)
+                                        @if (in_array($schedule->status, ['Scheduled', 'Rescheduled'], true))
+                                            @php
+                                                $lastEmailTs = ($schedule->reminder_sent_at ?? $schedule->email_invitation_sent_at)?->timestamp;
+                                                $reminderPayload = [
+                                                    'id' => $schedule->id,
+                                                    'name' => $candName,
+                                                    'email' => $candProfile?->user?->email ?? '',
+                                                    'phone' => $candProfile?->phone ?? '',
+                                                    'confirmation_status' => $schedule->confirmation_status ?? 'pending',
+                                                    'last_email_ts' => $lastEmailTs,
+                                                    'last_email_label' => $schedule->email_invitation_sent_at
+                                                        ? $schedule->email_invitation_sent_at->copy()->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i') . ' WIB'
+                                                        : 'Belum pernah dikirim',
+                                                    'last_wa_label' => $schedule->whatsapp_invitation_sent_at
+                                                        ? $schedule->whatsapp_invitation_sent_at->copy()->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i') . ' WIB'
+                                                        : 'Belum dikirim / belum dicentang',
+                                                ];
+                                            @endphp
+                                            <button type="button"
+                                                    @click='openReminderClientModal(@json($reminderPayload))'
+                                                    title="Kirim Pengingat Konfirmasi (Email / WhatsApp)"
+                                                    class="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200/80 dark:border-amber-800/60 transition cursor-pointer">
+                                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                                                </svg>
+                                            </button>
+                                        @endif
+
                                         <!-- Edit Jadwal (Khusus HR / Admin) -->
-                                        <button type="button" @click="openEditModal({{ json_encode($schedule) }})" title="Edit / Reschedule Jadwal" class="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition">
-                                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                                            </svg>
-                                        </button>
+                                        <x-admin.action-icon type="edit" @click="openEditModal({{ json_encode($schedule) }})" title="Edit / Reschedule Jadwal" />
 
                                         <!-- Hapus Jadwal (Khusus HR / Admin) -->
-                                        <button type="button" @click="openDeleteModal({{ json_encode($schedule) }})" title="Hapus Jadwal Wawancara" class="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/40 transition">
-                                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                            </svg>
-                                        </button>
+                                        <x-admin.action-icon type="delete" @click="openDeleteModal({{ json_encode($schedule) }})" title="Hapus Jadwal Wawancara" />
                                     @endif
                                 </div>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="py-12 px-4 text-center">
+                            <td colspan="7" class="py-12 px-4 text-center">
                                 <div class="max-w-sm mx-auto space-y-3">
                                     <div class="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-500 mx-auto flex items-center justify-center">
                                         <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -879,7 +1073,7 @@
                             $recruiterRejected = ($app?->interview_recruiter_approval === 'rejected');
                             $adminRejected = ($app?->interview_admin_approval === 'rejected');
                         @endphp
-                        <div class="rounded-2xl border border-gray-200 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/20 p-3.5 sm:p-4 flex flex-col justify-between gap-3 min-w-0 shadow-2xs">
+                        <div wire:key="schedule-card-{{ $schedule->id }}" class="rounded-2xl border border-gray-200 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/20 p-3.5 sm:p-4 flex flex-col justify-between gap-3 min-w-0 shadow-2xs">
                             <!-- Identitas Kandidat & Status Sesi -->
                             <div class="flex items-start gap-3 min-w-0">
                                 <div class="relative w-10 h-10 shrink-0">
@@ -1004,10 +1198,55 @@
                                         @endif
                                     </div>
                                 </div>
+
+                                @php
+                                    $mobileConfStatus = $schedule->confirmation_status ?? 'pending';
+                                    $mobileConfClass = match ($mobileConfStatus) {
+                                        'confirmed'            => 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
+                                        'reschedule_requested' => 'bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300 border-orange-200 dark:border-orange-800',
+                                        'declined'             => 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border-rose-200 dark:border-rose-800',
+                                        default                => 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800',
+                                    };
+                                @endphp
+                                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border {{ $mobileConfClass }}">
+                                        {{ $schedule->confirmation_status_label }}
+                                        @if ($schedule->confirmation_channel_label)
+                                            ({{ $schedule->confirmation_channel_label }})
+                                        @endif
+                                    </span>
+                                    <div class="flex items-center gap-1.5 text-[10px] font-semibold">
+                                        <span class="text-gray-500 dark:text-gray-400">
+                                            Email {{ $schedule->email_invitation_sent_at ? '✓' : '•' }}
+                                        </span>
+                                        @if ($isAdmin)
+                                            <button type="button"
+                                                    wire:key="wa-card-btn-{{ $schedule->id }}-{{ $schedule->whatsapp_invitation_sent_at ? '1' : '0' }}"
+                                                    x-data="{ sent: {{ $schedule->whatsapp_invitation_sent_at ? 'true' : 'false' }} }"
+                                                    @click="sent = !sent"
+                                                    wire:click="toggleWhatsappSent({{ $schedule->id }})"
+                                                    :title="sent ? 'Sudah dikirim via WA (klik untuk batalkan centang)' : 'Centang jika sudah kirim konfirmasi via WA manual'"
+                                                    :class="sent ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300' : 'bg-white dark:bg-slate-800 border-gray-300 dark:border-slate-600 text-gray-600 dark:text-gray-300'"
+                                                    class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-semibold transition cursor-pointer">
+                                                <span class="w-3 h-3 rounded-[3px] flex items-center justify-center border"
+                                                      :class="sent ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white dark:bg-slate-900 border-gray-400 dark:border-slate-500'">
+                                                    <svg x-show="sent" class="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                                                    </svg>
+                                                </span>
+                                                <span>WA</span>
+                                            </button>
+                                        @else
+                                            <span class="{{ $schedule->whatsapp_invitation_sent_at ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-400' }}">
+                                                WA {{ $schedule->whatsapp_invitation_sent_at ? '✓' : '•' }}
+                                            </span>
+                                        @endif
+                                    </div>
+                                </div>
                             </div>
 
                             <!-- Footer Aksi -->
-                            <div class="flex items-center justify-end gap-1.5 pt-2.5 border-t border-gray-200/80 dark:border-slate-700/60">
+                            <div class="flex flex-wrap items-center justify-end gap-1.5 pt-2.5 border-t border-gray-200/80 dark:border-slate-700/60">
                                 @if ($canCompleteOrEvaluate)
                                     <button type="button" @click="openCompleteModal({{ json_encode($schedule) }})" 
                                         class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition font-semibold text-xs border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs cursor-pointer">
@@ -1028,16 +1267,30 @@
                                 @endif
 
                                 @if ($isAdmin)
-                                    <button type="button" @click="openEditModal({{ json_encode($schedule) }})" title="Edit / Reschedule Jadwal" class="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition cursor-pointer">
-                                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                                        </svg>
-                                    </button>
-                                    <button type="button" @click="openDeleteModal({{ json_encode($schedule) }})" title="Hapus Jadwal Wawancara" class="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/40 transition cursor-pointer">
-                                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                        </svg>
-                                    </button>
+                                    @if (in_array($schedule->status, ['Scheduled', 'Rescheduled'], true))
+                                        @php
+                                            $lastEmailTsMobile = ($schedule->reminder_sent_at ?? $schedule->email_invitation_sent_at)?->timestamp;
+                                            $reminderPayloadMobile = [
+                                                'id' => $schedule->id,
+                                                'name' => $candName,
+                                                'email' => $candProfile?->user?->email ?? '',
+                                                'phone' => $candProfile?->phone ?? '',
+                                                'confirmation_status' => $schedule->confirmation_status ?? 'pending',
+                                                'last_email_ts' => $lastEmailTsMobile,
+                                                'last_email_label' => $schedule->email_invitation_sent_at
+                                                    ? $schedule->email_invitation_sent_at->copy()->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i') . ' WIB'
+                                                    : 'Belum pernah dikirim',
+                                                'last_wa_label' => $schedule->whatsapp_invitation_sent_at
+                                                    ? $schedule->whatsapp_invitation_sent_at->copy()->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i') . ' WIB'
+                                                    : 'Belum dikirim / belum dicentang',
+                                            ];
+                                        @endphp
+                                        <button type="button" @click='openReminderClientModal(@json($reminderPayloadMobile))' class="px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60 text-xs font-semibold cursor-pointer">
+                                            Ingatkan
+                                        </button>
+                                    @endif
+                                    <x-admin.action-icon type="edit" @click="openEditModal({{ json_encode($schedule) }})" title="Edit / Reschedule Jadwal" />
+                                    <x-admin.action-icon type="delete" @click="openDeleteModal({{ json_encode($schedule) }})" title="Hapus Jadwal Wawancara" />
                                 @endif
                             </div>
                         </div>
@@ -1396,35 +1649,26 @@
                             </p>
                         </div>
 
-                        {{-- Checkbox Email --}}
-                        <label class="flex items-start gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all"
-                               :class="createData.sendEmail ? 'border-indigo-500 bg-indigo-50/60 dark:bg-indigo-950/30' : 'border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/50'">
-                            <div class="relative shrink-0 mt-0.5">
-                                <input type="checkbox" x-model="createData.sendEmail" class="sr-only peer"
-                                       @change="document.getElementById('create_send_email_val').value = createData.sendEmail ? '1' : '0'">
-                                <div class="w-4.5 h-4.5 w-[18px] h-[18px] rounded flex items-center justify-center border-2 transition-all"
-                                     :class="createData.sendEmail ? 'bg-indigo-600 border-indigo-600' : 'bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-600'">
-                                    <svg x-show="createData.sendEmail" class="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" />
-                                    </svg>
-                                </div>
-                            </div>
-                            <div class="flex-1 min-w-0">
-                                <div class="flex items-center gap-2">
-                                    <svg class="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                                    </svg>
-                                    <p class="text-xs font-semibold text-gray-800 dark:text-white">Kirim Email Undangan ke Kandidat</p>
-                                </div>
-                                <p class="text-[11px] text-gray-400 dark:text-slate-500 mt-1 leading-relaxed">
-                                    Kandidat akan menerima email resmi berisi detail jadwal wawancara, lokasi, dan catatan tambahan.
+                        {{-- Wajib Konfirmasi Kehadiran (Email & WhatsApp) --}}
+                        <div class="p-4 rounded-xl border border-indigo-200 dark:border-indigo-800/70 bg-indigo-50/60 dark:bg-indigo-950/30 space-y-2">
+                            <p class="text-xs font-bold text-indigo-900 dark:text-indigo-200">
+                                Wajib Konfirmasi Kehadiran (Email &amp; WhatsApp)
+                            </p>
+                            <p class="text-[11px] text-indigo-800/90 dark:text-indigo-300 leading-relaxed">
+                                Sistem otomatis mengirimkan undangan berisi tautan konfirmasi kehadiran ke kandidat dan akan mengirim pengingat H-1 jika kandidat belum mengonfirmasi.
+                            </p>
+                            <div class="pt-1 text-[11px] space-y-1">
+                                <p class="text-gray-700 dark:text-slate-300">
+                                    Email: <span class="font-semibold" x-text="selectedCandidate && selectedCandidate.email ? selectedCandidate.email : 'Belum tersedia'"></span>
                                 </p>
-                                <p class="text-[11px] font-medium mt-1.5"
-                                   :class="createData.sendEmail ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-400'"
-                                   x-text="createData.sendEmail ? 'Email akan dikirim ke: ' + (selectedCandidate ? selectedCandidate.email : '—') : 'Email tidak dikirim'">
+                                <p class="text-gray-700 dark:text-slate-300">
+                                    WhatsApp: <span class="font-semibold" x-text="selectedCandidate && selectedCandidate.phone ? selectedCandidate.phone : 'Belum terisi di profil pelamar'"></span>
+                                    <span class="text-[10px] text-gray-500 dark:text-slate-400">
+                                        ({{ $isWaGatewayConfigured ? 'Kirim otomatis via Gateway' : 'Mode Hybrid: tombol wa.me setelah simpan' }})
+                                    </span>
                                 </p>
                             </div>
-                        </label>
+                        </div>
 
                     </div>
 
@@ -1684,6 +1928,27 @@
                             <span class="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shrink-0">
                                 Sesi Wawancara
                             </span>
+                        </div>
+
+                        <!-- Status Konfirmasi Kehadiran Kandidat -->
+                        <div class="p-3 rounded-xl border text-xs flex items-start justify-between gap-2"
+                             :class="completeData.confirmation_status === 'confirmed'
+                                ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                                : (completeData.confirmation_status === 'declined' || completeData.confirmation_status === 'reschedule_requested'
+                                    ? 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+                                    : 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200')">
+                            <div>
+                                <p class="font-bold">
+                                    Konfirmasi Kehadiran Kandidat:
+                                    <span x-text="completeData.confirmation_status === 'confirmed' ? 'Hadir' : (completeData.confirmation_status === 'reschedule_requested' ? 'Minta Jadwal Ulang' : (completeData.confirmation_status === 'declined' ? 'Tidak Dapat Hadir' : 'Belum Konfirmasi'))"></span>
+                                    <template x-if="completeData.confirmation_channel">
+                                        <span class="font-normal opacity-80" x-text="'(via ' + completeData.confirmation_channel + ')'"></span>
+                                    </template>
+                                </p>
+                                <template x-if="completeData.confirmation_notes">
+                                    <p class="text-[11px] mt-1" x-text="'Catatan kandidat: ' + completeData.confirmation_notes"></p>
+                                </template>
+                            </div>
                         </div>
 
                         <!-- Double Approval Status Strip -->
@@ -2072,6 +2337,151 @@
                     </form>
                 </div>
 
+            </div>
+        </div>
+    </div>
+    @endif
+
+    @if ($isAdmin)
+    <!-- ==================== MODAL: PENGATURAN NOMOR WHATSAPP HRD ==================== -->
+    <div x-show="showHrdWaClientModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title-hrd-wa" role="dialog" aria-modal="true" @keydown.escape.window="showHrdWaClientModal = false">
+        <div class="flex items-center justify-center min-h-screen px-4 py-6">
+            <div x-show="showHrdWaClientModal" x-transition.opacity.duration.150ms @click="showHrdWaClientModal = false" class="fixed inset-0 bg-gray-900/60 dark:bg-black/70 backdrop-blur-sm"></div>
+            <div x-show="showHrdWaClientModal" x-transition.scale.95.duration.150ms class="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-800 overflow-hidden p-6">
+                <div class="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800">
+                    <div>
+                        <h3 class="text-sm font-bold text-gray-900 dark:text-white" id="modal-title-hrd-wa">
+                            Nomor WhatsApp HRD (Konfirmasi Pelamar)
+                        </h3>
+                        <p class="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5">
+                            Semua tombol konfirmasi WA di sisi pelamar diarahkan ke nomor ini.
+                        </p>
+                    </div>
+                    <button type="button" @click="showHrdWaClientModal = false" class="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+
+                <form @submit.prevent="isSavingHrdWa = true; $wire.saveHrdWhatsappNumberValue(hrdWaClientInput).then((ok) => { isSavingHrdWa = false; if (ok) showHrdWaClientModal = false; }).catch(() => { isSavingHrdWa = false; })" class="mt-4 space-y-4">
+                    <div>
+                        <label for="hrdWhatsappNumber" class="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">
+                            Nomor WhatsApp HRD <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="text" id="hrdWhatsappNumber" x-model="hrdWaClientInput"
+                               placeholder="6281770555554"
+                               class="w-full px-3.5 py-2.5 text-xs rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                        <p class="text-[11px] text-gray-500 dark:text-slate-400 mt-1">
+                            Format 08... otomatis diubah menjadi 628... (default: 6281770555554).
+                        </p>
+                        @error('hrdWhatsappNumber')
+                            <p class="text-[11px] text-rose-500 font-medium mt-1">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div class="flex items-center justify-end gap-2 pt-3 border-t border-gray-100 dark:border-slate-800">
+                        <button type="button" @click="showHrdWaClientModal = false" class="px-4 py-2 text-xs font-semibold text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer">
+                            Batal
+                        </button>
+                        <button type="submit" :disabled="isSavingHrdWa" class="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 rounded-xl transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
+                            <span x-text="isSavingHrdWa ? 'Menyimpan...' : 'Simpan Nomor HRD'"></span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: KONFIRMASI KIRIM PENGINGAT (INSTANT ALPINE + COOLDOWN) ==================== -->
+    <div x-show="showReminderClientModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title-reminder" role="dialog" aria-modal="true" @keydown.escape.window="showReminderClientModal = false">
+        <div class="flex items-center justify-center min-h-screen px-4 py-6">
+            <div x-show="showReminderClientModal" x-transition.opacity.duration.150ms @click="showReminderClientModal = false" class="fixed inset-0 bg-gray-900/60 dark:bg-black/70 backdrop-blur-sm"></div>
+            <div x-show="showReminderClientModal" x-transition.scale.95.duration.150ms class="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-800 overflow-hidden p-6 space-y-4">
+                <div class="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800">
+                    <div>
+                        <h3 class="text-sm font-bold text-gray-900 dark:text-white" id="modal-title-reminder">
+                            Kirim Pengingat Wawancara
+                        </h3>
+                        <p class="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5">
+                            Pilih saluran pengiriman pengingat untuk <span x-text="reminderClient.name"></span>.
+                        </p>
+                    </div>
+                    <button type="button" @click="showReminderClientModal = false" class="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+
+                <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 text-xs space-y-1">
+                    <p class="font-bold text-gray-900 dark:text-white" x-text="reminderClient.name"></p>
+                    <p class="text-[11px] text-gray-600 dark:text-slate-300">
+                        Email: <span x-text="reminderClient.email || 'Tidak tersedia'"></span> (<span x-text="reminderClient.last_email_label"></span>)
+                    </p>
+                    <p class="text-[11px] text-gray-600 dark:text-slate-300">
+                        WhatsApp: <span x-text="reminderClient.phone || 'Tidak tersedia'"></span> (<span x-text="reminderClient.last_wa_label"></span>)
+                    </p>
+                </div>
+
+                <div x-show="reminderClient.confirmation_status === 'confirmed'" class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-[11px] text-emerald-800 dark:text-emerald-200">
+                    Kandidat sudah mengonfirmasi <strong>Hadir</strong>. Pastikan Anda memang perlu mengirim pengingat tambahan.
+                </div>
+
+                <div x-show="reminderClient.in_cooldown" class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[11px] text-amber-800 dark:text-amber-200">
+                    <strong>Cooldown Email Aktif:</strong> Pengingat email baru saja dikirim. Silakan tunggu sekitar <strong x-text="reminderClient.cooldown_minutes + ' menit'"></strong> lagi sebelum mengirim ulang email. Anda tetap bisa mengirim via WhatsApp.
+                </div>
+
+                <form @submit.prevent="isSendingReminder = true; $wire.resendConfirmation(reminderClient.id, reminderClient.channel).then(() => { isSendingReminder = false; showReminderClientModal = false; }).catch(() => { isSendingReminder = false; })" class="space-y-3">
+                    <div class="space-y-2 text-xs">
+                        <label class="flex items-start gap-2.5 p-3 rounded-xl border border-gray-200 dark:border-slate-700 transition"
+                               :class="(reminderClient.in_cooldown || !reminderClient.email) ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:border-indigo-400'">
+                            <input type="radio" x-model="reminderClient.channel" value="both" :disabled="reminderClient.in_cooldown || !reminderClient.email" class="mt-0.5 text-indigo-600">
+                            <span>
+                                <strong class="block text-gray-900 dark:text-white">Email &amp; WhatsApp</strong>
+                                <span class="text-[11px] text-gray-500 dark:text-slate-400">Kirim pengingat lewat email otomatis dan siapkan pesan WhatsApp.</span>
+                            </span>
+                        </label>
+
+                        <label class="flex items-start gap-2.5 p-3 rounded-xl border border-gray-200 dark:border-slate-700 transition"
+                               :class="(reminderClient.in_cooldown || !reminderClient.email) ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:border-indigo-400'">
+                            <input type="radio" x-model="reminderClient.channel" value="email" :disabled="reminderClient.in_cooldown || !reminderClient.email" class="mt-0.5 text-indigo-600">
+                            <span>
+                                <strong class="block text-gray-900 dark:text-white">Email Saja</strong>
+                                <span class="text-[11px] text-gray-500 dark:text-slate-400">Kirim pengingat ke <span x-text="reminderClient.email || '-'"></span>.</span>
+                            </span>
+                        </label>
+
+                        <label class="flex items-start gap-2.5 p-3 rounded-xl border border-gray-200 dark:border-slate-700 transition"
+                               :class="!reminderClient.phone ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:border-emerald-400'">
+                            <input type="radio" x-model="reminderClient.channel" value="whatsapp" :disabled="!reminderClient.phone" class="mt-0.5 text-emerald-600">
+                            <span>
+                                <strong class="block text-gray-900 dark:text-white">WhatsApp Saja</strong>
+                                <span class="text-[11px] text-gray-500 dark:text-slate-400">Buka WhatsApp Web/App atau kirim lewat Gateway ke <span x-text="reminderClient.phone || '-'"></span>.</span>
+                            </span>
+                        </label>
+                    </div>
+
+                    @error('reminderChannel')
+                        <p class="text-[11px] text-rose-500 font-medium">{{ $message }}</p>
+                    @enderror
+
+                    <div class="flex items-center justify-end gap-2 pt-3 border-t border-gray-100 dark:border-slate-800">
+                        <button type="button" @click="showReminderClientModal = false" class="px-4 py-2 text-xs font-semibold text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer">
+                            Batal
+                        </button>
+                        <template x-if="reminderClient.in_cooldown && !reminderClient.phone">
+                            <span class="px-4 py-2 text-xs font-semibold text-gray-400">Tunggu Cooldown</span>
+                        </template>
+                        <template x-if="!(reminderClient.in_cooldown && !reminderClient.phone)">
+                            <button type="submit"
+                                    :disabled="isSendingReminder"
+                                    class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-500 rounded-xl transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
+                                <span x-text="isSendingReminder ? 'Mengirim...' : 'Kirim Pengingat'"></span>
+                            </button>
+                        </template>
+                    </div>
+                </form>
             </div>
         </div>
     </div>

@@ -284,6 +284,7 @@ class ApplicantTable extends Component
             'interviewRecruiter:id,name',
             'interviewAdmin:id,name',
             'testAttempts:id,job_application_id,test_id,status',
+            'offeringLetter',
             'applicantProfile:id,user_id,full_name,nik,phone,photo,city,ktp_city,domicile_same_as_ktp,cv_file_path,cv_file_name,generated_cv_url',
             'applicantProfile.user:id,email,avatar,role_id',
         ])

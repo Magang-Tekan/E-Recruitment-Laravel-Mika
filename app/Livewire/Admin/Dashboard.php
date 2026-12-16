@@ -138,19 +138,13 @@ class Dashboard extends Component
         }
 
         $expiringEmployeesCount = 0;
-        $expiringEmployees = collect();
         if ($isAdmin) {
-            $expiringBase = EmployeeProfile::with(['department', 'position'])
+            $expiringEmployeesCount = EmployeeProfile::query()
                 ->where('employment_status', EmployeeProfile::STATUS_ACTIVE)
                 ->whereIn('employee_type', ['contract', 'internship', 'probation'])
                 ->whereNotNull('contract_end_date')
-                ->whereDate('contract_end_date', '<=', now()->addDays(30)->toDateString());
-
-            $expiringEmployeesCount = (clone $expiringBase)->count();
-            $expiringEmployees = (clone $expiringBase)
-                ->orderBy('contract_end_date', 'asc')
-                ->take(5)
-                ->get();
+                ->whereDate('contract_end_date', '<=', now()->addDays(30)->toDateString())
+                ->count();
         }
 
         return view('livewire.admin.dashboard', [
@@ -168,7 +162,6 @@ class Dashboard extends Component
             'recentJobs' => $recentJobs,
             'statusCounts' => $statusCounts,
             'expiringEmployeesCount' => $expiringEmployeesCount,
-            'expiringEmployees' => $expiringEmployees,
         ]);
     }
 }

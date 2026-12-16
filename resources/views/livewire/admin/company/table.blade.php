@@ -345,14 +345,9 @@
                             </td>
                             <td class="px-6 py-4 text-right">
                                 <div class="flex items-center justify-end gap-2">
-                                    <a href="{{ route('about') }}" target="_blank"
-                                        class="action-view p-1.5 rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors"
-                                        title="Lihat Halaman Publik (Tentang Kami)">
-                                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                                        </svg>
-                                    </a>
-                                    <button @click="openEditModal({{ json_encode([
+                                    <x-admin.action-icon type="external" :href="route('about')" target="_blank" class="action-view"
+                                        title="Lihat Halaman Publik (Tentang Kami)" />
+                                    <x-admin.action-icon type="edit" class="action-edit" @click="openEditModal({{ json_encode([
                                         'id' => $company->id,
                                         'role_id' => $company->role_id,
                                         'name' => $company->name,
@@ -374,25 +369,11 @@
                                         'card_img1_url' => $company->card_img1_url,
                                         'card_img2_url' => $company->card_img2_url,
                                         'card_img3_url' => $company->card_img3_url
-                                    ]) }})"
-                                        class="action-edit p-1.5 rounded-lg text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
-                                        title="Edit Profil Lengkap">
-                                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                        </svg>
-                                    </button>
-                                    <button @click="openDeleteModal({{ json_encode([
+                                    ]) }})" title="Edit Profil Lengkap" />
+                                    <x-admin.action-icon type="delete" class="action-delete" @click="openDeleteModal({{ json_encode([
                                         'id' => $company->id,
                                         'name' => $company->name
-                                     ]) }})"
-                                        class="action-delete p-1.5 rounded-lg text-gray-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
-                                        title="Hapus">
-                                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                        </svg>
-                                    </button>
+                                    ]) }})" title="Hapus" />
                                 </div>
                             </td>
                         </tr>

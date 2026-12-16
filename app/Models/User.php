@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'email', 'password', 'role_id', 'is_recruiter', 'nik', 'google_id', 'avatar'])]
+#[Fillable(['name', 'email', 'password', 'role_id', 'is_recruiter', 'nik', 'google_id', 'avatar', 'signature_path'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -90,6 +90,15 @@ class User extends Authenticatable
             return \Illuminate\Support\Str::startsWith($this->avatar, ['http://', 'https://'])
                 ? $this->avatar
                 : asset('storage/' . $this->avatar);
+        }
+
+        return null;
+    }
+
+    public function getSignatureUrlAttribute(): ?string
+    {
+        if (! empty($this->signature_path)) {
+            return asset('storage/' . ltrim($this->signature_path, '/'));
         }
 
         return null;

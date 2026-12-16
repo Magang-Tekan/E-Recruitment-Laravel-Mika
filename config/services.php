@@ -46,4 +46,12 @@ return [
         'model' => env('GEMINI_MODEL', 'gemini-flash-lite-latest'),
     ],
 
+    'whatsapp' => [
+        'driver'     => env('WHATSAPP_DRIVER', 'log'), // fonnte | wablas | log
+        'token'      => env('WHATSAPP_API_TOKEN'),
+        'url'        => env('WHATSAPP_API_URL'),
+        'sender'     => env('WHATSAPP_SENDER', env('WHATSAPP_HRD_NUMBER', '6281770555554')),
+        'hrd_number' => env('WHATSAPP_HRD_NUMBER', '6281770555554'),
+    ],
+
 ];

@@ -6,10 +6,13 @@ use App\Models\InterviewSchedule;
 use App\Models\JobApplication;
 use App\Models\ApplicationStatusHistory;
 use App\Mail\ApplicationStatusUpdatedMail;
+use App\Mail\InterviewInvitationMail;
+use App\Services\WhatsAppService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class InterviewScheduleController extends Controller
 {
@@ -74,21 +77,20 @@ class InterviewScheduleController extends Controller
         try {
             DB::beginTransaction();
 
-            InterviewSchedule::create([
+            $schedule = InterviewSchedule::create([
                 'job_applications_id' => $request->job_applications_id,
                 'users_id'            => $request->users_id,
                 'interview_date'      => $request->interview_date,
                 'location'            => $location,
                 'meeting_link'        => $meetingLink,
                 'status'              => $request->input('status', 'Scheduled'),
+                'notes'               => $request->notes,
+                'confirmation_token'  => Str::random(48),
+                'confirmation_status' => 'pending',
             ]);
 
             // Status lamaran otomatis → Interview
             $application   = JobApplication::find($request->job_applications_id);
-            $user          = auth()->user();
-            $isAdmin       = $user && ($user->role_id == 1 || in_array(strtolower($user->role?->name ?? ''), ['admin', 'superadmin']));
-            // Recruiter tidak diizinkan mengirim email langsung ke pelamar
-            $sendEmail     = $isAdmin && ($request->input('send_email', '0') === '1');
             $targetStatus  = 'Interview';
 
             if ($application) {
@@ -109,31 +111,50 @@ class InterviewScheduleController extends Controller
                         'changed_at'          => now(),
                     ]);
                 }
-
-                // Kirim email notifikasi jika diminta
-                if ($sendEmail) {
-                    try {
-                        $application->load(['job.company', 'applicantProfile.user']);
-                        $email = $application->applicantProfile?->user?->email;
-                        if ($email) {
-                            \Illuminate\Support\Facades\Mail::to($email)
-                                ->send(new \App\Mail\ApplicationStatusUpdatedMail(
-                                    $application,
-                                    $targetStatus,
-                                    $request->notes
-                                ));
-                        }
-                    } catch (\Exception $mailEx) {
-                        \Illuminate\Support\Facades\Log::warning('Gagal kirim email notifikasi wawancara: ' . $mailEx->getMessage());
-                    }
-                }
             }
 
             DB::commit();
 
-            $emailNote = $sendEmail ? ' Email notifikasi telah dikirim ke kandidat.' : '';
-            return redirect()->route($this->getRedirectRoute())
-                ->with('create', 'Jadwal wawancara (' . ucfirst($type) . ') berhasil dibuat dan dicatat ke sistem.' . $emailNote);
+            // Wajib kirim permintaan konfirmasi kehadiran melalui Email & WhatsApp
+            $schedule->load(['jobApplication.job.company', 'jobApplication.job.department', 'jobApplication.applicantProfile.user', 'user']);
+            $emailSent = false;
+            $email = $schedule->jobApplication?->applicantProfile?->user?->email;
+            if ($email) {
+                try {
+                    Mail::to($email)->send(new InterviewInvitationMail($schedule));
+                    $schedule->update(['email_invitation_sent_at' => now()]);
+                    $emailSent = true;
+                } catch (\Throwable $mailEx) {
+                    Log::warning('Gagal kirim email undangan & konfirmasi wawancara: ' . $mailEx->getMessage());
+                }
+            }
+
+            $waService = app(WhatsAppService::class);
+            $waResult = $waService->sendInterviewNotification($schedule);
+            if ($waResult['sent']) {
+                $schedule->update(['whatsapp_invitation_sent_at' => now()]);
+            }
+
+            $channelNotes = [];
+            if ($emailSent) {
+                $channelNotes[] = 'Email konfirmasi telah dikirim.';
+            }
+            if ($waResult['sent']) {
+                $channelNotes[] = 'Undangan WhatsApp otomatis telah dikirim.';
+            } elseif (! empty($waResult['wa_url'])) {
+                $channelNotes[] = 'Klik tombol Kirim WhatsApp di bawah untuk mengirim pesan konfirmasi ke kandidat.';
+            }
+
+            $redirect = redirect()->route($this->getRedirectRoute())
+                ->with('create', 'Jadwal wawancara (' . ucfirst($type) . ') berhasil dibuat. ' . implode(' ', $channelNotes));
+
+            if (! $waResult['sent'] && ! empty($waResult['wa_url'])) {
+                $redirect->with('wa_fallback_url', $waResult['wa_url'])
+                    ->with('wa_schedule_id', $schedule->id)
+                    ->with('wa_candidate_name', $schedule->jobApplication?->applicantProfile?->full_name ?? 'Kandidat');
+            }
+
+            return $redirect;
         } catch (\Exception $e) {
             DB::rollBack();
             return redirect()->back()
@@ -174,14 +195,42 @@ class InterviewScheduleController extends Controller
             $isAdmin = $user && ($user->role_id == 1 || in_array(strtolower($user->role?->name ?? ''), ['admin', 'superadmin']));
             $isRecruiter = request()->is('recruiter/*') || request()->routeIs('recruiter.*') || ($user && ($user->role_id == 2 || strtolower($user->role?->name ?? '') === 'recruiter' || (bool) $user->is_recruiter));
 
+            $wasRescheduled = false;
+            $waFallbackResult = null;
+            $targetStatus = $schedule->jobApplication?->status;
+
             if ($isAdmin) {
-                $schedule->update([
+                $oldDate = $schedule->interview_date?->format('Y-m-d H:i');
+                $newDate = \Carbon\Carbon::parse($request->interview_date)->format('Y-m-d H:i');
+                $scheduleChanged = $oldDate !== $newDate
+                    || trim((string) $schedule->location) !== trim((string) $location)
+                    || trim((string) $schedule->meeting_link) !== trim((string) $meetingLink)
+                    || $request->status === 'Rescheduled';
+
+                $wasRescheduled = $scheduleChanged && in_array($request->status, ['Scheduled', 'Rescheduled'], true);
+
+                $updatePayload = [
                     'users_id'       => $request->users_id,
                     'interview_date' => $request->interview_date,
                     'location'       => $location,
                     'meeting_link'   => $meetingLink,
                     'status'         => $request->status,
-                ]);
+                ];
+
+                if ($request->filled('notes') && $request->input('application_decision', 'keep') === 'keep') {
+                    $updatePayload['notes'] = $request->notes;
+                }
+
+                if ($wasRescheduled) {
+                    $updatePayload['confirmation_token'] = $schedule->confirmation_token ?: Str::random(48);
+                    $updatePayload['confirmation_status'] = 'pending';
+                    $updatePayload['confirmation_channel'] = null;
+                    $updatePayload['confirmation_notes'] = null;
+                    $updatePayload['confirmed_at'] = null;
+                    $updatePayload['reminder_sent_at'] = null;
+                }
+
+                $schedule->update($updatePayload);
             } else {
                 // Recruiter hanya berwenang memberikan evaluasi/approval wawancara, tidak dapat mengubah data jadwal
                 $schedule->update([
@@ -335,8 +384,26 @@ class InterviewScheduleController extends Controller
 
             DB::commit();
 
+            if ($wasRescheduled) {
+                $schedule->load(['jobApplication.job.company', 'jobApplication.job.department', 'jobApplication.applicantProfile.user', 'user']);
+                $rescheduleEmail = $schedule->jobApplication?->applicantProfile?->user?->email;
+                if ($rescheduleEmail) {
+                    try {
+                        Mail::to($rescheduleEmail)->send(new InterviewInvitationMail($schedule, isReschedule: true));
+                        $schedule->update(['email_invitation_sent_at' => now()]);
+                    } catch (\Throwable $mailEx) {
+                        Log::warning('Gagal kirim email pembaruan jadwal wawancara: ' . $mailEx->getMessage());
+                    }
+                }
+
+                $waFallbackResult = app(WhatsAppService::class)->sendInterviewNotification($schedule, isReschedule: true);
+                if ($waFallbackResult['sent']) {
+                    $schedule->update(['whatsapp_invitation_sent_at' => now()]);
+                }
+            }
+
             $quotaNote = '';
-            if ($targetStatus === 'Accepted' && $application->job) {
+            if ($targetStatus === 'Accepted' && isset($application) && $application->job) {
                 $job = $application->job;
                 $quota = (int) ($job->quota ?? 0);
                 $acceptedCount = $job->jobApplications()->whereIn('status', ['Accepted', 'accepted', 'hired'])->count();
@@ -352,8 +419,17 @@ class InterviewScheduleController extends Controller
             }
 
             $emailNote = ($emailSent ?? false) ? ' Notifikasi email resmi telah berhasil dikirim ke kandidat.' : '';
-            return redirect()->route($this->getRedirectRoute())
-                ->with('update', 'Hasil wawancara dan status pelamar berhasil diperbarui.' . $quotaNote . $emailNote);
+            $rescheduleNote = $wasRescheduled ? ' Permintaan konfirmasi ulang telah dikirim ke Email & WhatsApp.' : '';
+            $redirect = redirect()->route($this->getRedirectRoute())
+                ->with('update', 'Hasil wawancara dan status pelamar berhasil diperbarui.' . $quotaNote . $emailNote . $rescheduleNote);
+
+            if ($wasRescheduled && $waFallbackResult && ! $waFallbackResult['sent'] && ! empty($waFallbackResult['wa_url'])) {
+                $redirect->with('wa_fallback_url', $waFallbackResult['wa_url'])
+                    ->with('wa_schedule_id', $schedule->id)
+                    ->with('wa_candidate_name', $schedule->jobApplication?->applicantProfile?->full_name ?? 'Kandidat');
+            }
+
+            return $redirect;
         } catch (\Exception $e) {
             DB::rollBack();
             return redirect()->back()

@@ -235,7 +235,9 @@
                             request()->routeIs('admin.test_evaluation*') ||
                             request()->routeIs('recruiter.test_evaluation*') ||
                             request()->routeIs('admin.interview_schedule*') ||
-                            request()->routeIs('recruiter.interview_schedule*')">
+                            request()->routeIs('recruiter.interview_schedule*') ||
+                            request()->routeIs('admin.offering_letter*') ||
+                            request()->routeIs('recruiter.offering_letter*')">
                             <x-slot:icon>
                                 <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -282,6 +284,20 @@
                                 title="Mengatur jadwal interview pelamar"
                                 class="block px-3 py-2 text-xs font-medium {{ request()->routeIs('admin.interview_schedule*') || request()->routeIs('recruiter.interview_schedule*') ? 'text-emerald-700 dark:text-[#93F514] font-semibold bg-emerald-50 dark:bg-[#93F514]/10' : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-700/60' }} rounded-lg transition-colors">
                                 Jadwal Wawancara
+                            </a>
+
+                            <a href="{{ $isAdmin ? route('admin.offering_letter') : route('recruiter.offering_letter') }}"
+                                title="Mengelola Offering Letter pelamar yang lolos wawancara"
+                                class="flex items-center justify-between px-3 py-2 text-xs font-medium {{ request()->routeIs('admin.offering_letter*') || request()->routeIs('recruiter.offering_letter*') ? 'text-emerald-700 dark:text-[#93F514] font-semibold bg-emerald-50 dark:bg-[#93F514]/10' : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-700/60' }} rounded-lg transition-colors">
+                                <span>Offering Letter</span>
+                                @php
+                                    $pendingOfferingCount = \App\Models\OfferingLetter::where('status', 'sent')->count();
+                                @endphp
+                                @if ($pendingOfferingCount > 0)
+                                    <span class="ml-2 px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+                                        {{ $pendingOfferingCount }}
+                                    </span>
+                                @endif
                             </a>
                         </x-sidebar.nested-nav-link>
                     </div>

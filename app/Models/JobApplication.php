@@ -549,4 +549,26 @@ class JobApplication extends Model
             'passed_tests'        => $passedTests,
         ];
     }
+
+    public function offeringLetter(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(OfferingLetter::class)->latestOfMany();
+    }
+
+    public function offeringLetters(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(OfferingLetter::class);
+    }
+
+    public function user(): \Illuminate\Database\Eloquent\Relations\HasOneThrough
+    {
+        return $this->hasOneThrough(
+            User::class,
+            ApplicantProfile::class,
+            'id',       // Foreign key on applicant_profiles table
+            'id',       // Foreign key on users table
+            'profile_id', // Local key on job_applications table
+            'user_id'   // Local key on applicant_profiles table
+        );
+    }
 }

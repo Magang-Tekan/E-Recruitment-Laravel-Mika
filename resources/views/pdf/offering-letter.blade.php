@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>Offering Letter - {{ $offeringLetter->letter_number }}</title>
+    <style>
+        @page {
+            size: a4 portrait;
+            margin: 11mm 15mm 14mm 15mm;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'DejaVu Sans', sans-serif;
+            font-size: 8.5pt;
+            line-height: 1.42;
+            color: #000000;
+            background-color: #FFFFFF;
+            margin: 0;
+            padding: 0;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            border-spacing: 0;
+        }
+
+        p {
+            margin: 0 0 6px 0;
+        }
+
+        /* Fixed Running Footer */
+        .pdf-footer {
+            position: fixed;
+            bottom: -9mm;
+            left: 0;
+            right: 0;
+            border-top: 1px solid #E2E8F0;
+            padding-top: 4px;
+            font-size: 6.8pt;
+            color: #000000;
+        }
+
+        .pdf-footer-left {
+            text-align: left;
+        }
+
+        .pdf-footer-right {
+            text-align: right;
+            font-family: 'DejaVu Sans Mono', monospace;
+        }
+
+        .page-num:after {
+            content: counter(page);
+        }
+
+        /* Compact Corporate Letterhead (Kop Surat) */
+        .letterhead-table {
+            width: 100%;
+            margin-bottom: 6px;
+        }
+
+        .brand-cell {
+            width: 60%;
+            vertical-align: middle;
+            padding-right: 10px;
+        }
+
+        .brand-logo-cell {
+            width: 34px;
+            vertical-align: middle;
+            padding-right: 8px;
+        }
+
+        .company-logo {
+            max-height: 26px;
+            max-width: 90px;
+            display: block;
+        }
+
+        .company-name {
+            font-size: 11pt;
+            font-weight: bold;
+            color: #000000;
+            letter-spacing: -0.2px;
+            margin: 0;
+            line-height: 1.2;
+        }
+
+        .company-contact {
+            font-size: 6.8pt;
+            color: #000000;
+            line-height: 1.3;
+            margin: 2px 0 0 0;
+        }
+
+        .doc-meta-cell {
+            width: 40%;
+            vertical-align: middle;
+            text-align: right;
+        }
+
+        .doc-title {
+            font-family: 'DejaVu Serif', serif;
+            font-size: 13pt;
+            font-weight: bold;
+            color: #000000;
+            line-height: 1.1;
+            margin: 0 0 3px 0;
+        }
+
+        .doc-meta-line {
+            font-size: 7.3pt;
+            color: #000000;
+            margin: 0 0 3px 0;
+        }
+
+        .doc-number {
+            font-family: 'DejaVu Sans Mono', monospace;
+            font-size: 7.5pt;
+            font-weight: bold;
+            color: #000000;
+        }
+
+        .status-tag {
+            display: inline-block;
+            padding: 1.5px 6px;
+            font-size: 6.5pt;
+            font-weight: bold;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            border-radius: 2px;
+        }
+
+        .status-accepted,
+        .status-sent,
+        .status-rejected,
+        .status-neutral {
+            background-color: #F8FAFC;
+            color: #000000;
+            border: 1px solid #000000;
+        }
+
+        /* Header Rule */
+        .rule-table {
+            width: 100%;
+            margin-bottom: 10px;
+        }
+
+        .rule-accent {
+            width: 64px;
+            height: 2px;
+            background-color: #000000;
+            font-size: 1px;
+            line-height: 1px;
+        }
+
+        .rule-main {
+            height: 1.2px;
+            background-color: #000000;
+            font-size: 1px;
+            line-height: 1px;
+        }
+
+        /* Compact 2-Column Addressee & Subject Strip */
+        .correspondence-table {
+            width: 100%;
+            margin-bottom: 9px;
+            background-color: #F8FAFC;
+            border-left: 2.5px solid #000000;
+        }
+
+        .correspondence-table td {
+            padding: 6px 10px;
+            vertical-align: top;
+        }
+
+        .corr-left {
+            width: 60%;
+        }
+
+        .corr-right {
+            width: 40%;
+            text-align: right;
+            border-left: 1px solid #CBD5E1;
+        }
+
+        .corr-label {
+            font-size: 6.8pt;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: #000000;
+            margin-bottom: 1px;
+        }
+
+        .addressee-name {
+            font-size: 9.8pt;
+            font-weight: bold;
+            color: #000000;
+            margin-bottom: 1px;
+        }
+
+        .addressee-meta {
+            font-size: 7.3pt;
+            color: #000000;
+            margin: 0;
+        }
+
+        .subject-title {
+            font-size: 8.2pt;
+            font-weight: bold;
+            color: #000000;
+            margin-bottom: 1px;
+        }
+
+        .opening-copy {
+            font-size: 8.5pt;
+            color: #000000;
+            margin-bottom: 9px;
+            text-align: justify;
+        }
+
+        /* Executive 3-Column Highlights Band */
+        .highlights-band {
+            width: 100%;
+            background-color: #F8FAFC;
+            border-top: 2px solid #000000;
+            border-bottom: 1px solid #CBD5E1;
+            margin-bottom: 9px;
+            page-break-inside: avoid;
+        }
+
+        .highlights-band td {
+            width: 33.33%;
+            padding: 7px 10px;
+            vertical-align: top;
+            border-right: 1px solid #E2E8F0;
+        }
+
+        .highlights-band td.last-col {
+            border-right: none;
+        }
+
+        .hl-label {
+            font-size: 6.6pt;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: #000000;
+            margin-bottom: 2px;
+        }
+
+        .hl-value {
+            font-size: 9.2pt;
+            font-weight: bold;
+            color: #000000;
+            line-height: 1.25;
+        }
+
+        .hl-value-accent {
+            color: #000000;
+            font-size: 9.6pt;
+        }
+
+        .hl-sub {
+            font-size: 7pt;
+            color: #000000;
+            margin-top: 1px;
+        }
+
+        /* Section Title */
+        .section-heading {
+            font-size: 7.5pt;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 0.7px;
+            color: #000000;
+            border-bottom: 1px solid #000000;
+            padding-bottom: 3px;
+            margin: 8px 0 5px 0;
+        }
+
+        /* Hairline Details Table */
+        .details-table {
+            width: 100%;
+            margin-bottom: 7px;
+        }
+
+        .details-table tr {
+            page-break-inside: avoid;
+        }
+
+        .details-table td {
+            padding: 4px 3px;
+            border-bottom: 1px solid #E2E8F0;
+            vertical-align: top;
+            font-size: 8.2pt;
+        }
+
+        .details-label {
+            width: 28%;
+            color: #000000;
+            font-weight: bold;
+        }
+
+        .details-val {
+            width: 72%;
+            color: #000000;
+        }
+
+        .deadline-text {
+            font-weight: bold;
+            color: #000000;
+        }
+
+        /* Notes Callout */
+        .memo-block {
+            margin: 6px 0 8px 0;
+            padding: 5px 9px;
+            background-color: #F8FAFC;
+            border-left: 2.5px solid #000000;
+            page-break-inside: avoid;
+        }
+
+        .memo-title {
+            font-size: 7pt;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #000000;
+            margin-bottom: 2px;
+        }
+
+        .memo-body {
+            font-size: 8pt;
+            color: #000000;
+            line-height: 1.4;
+        }
+
+        /* Rejection Notice */
+        .rejection-block {
+            margin: 6px 0 8px 0;
+            padding: 5px 9px;
+            background-color: #F8FAFC;
+            border-left: 2.5px solid #000000;
+            page-break-inside: avoid;
+        }
+
+        .rejection-title {
+            font-size: 7pt;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #000000;
+            margin-bottom: 2px;
+        }
+
+        .rejection-body {
+            font-size: 8pt;
+            color: #000000;
+            line-height: 1.4;
+        }
+
+        /* Checklist Section */
+        .checklist-section {
+            margin: 7px 0 8px 0;
+            page-break-inside: avoid;
+        }
+
+        .checklist-table {
+            width: 100%;
+        }
+
+        .checklist-table td {
+            padding: 4.5px 2px;
+            border-bottom: 1px solid #E2E8F0;
+            vertical-align: middle;
+            font-size: 8pt;
+            line-height: 1.35;
+            color: #000000;
+        }
+
+        .chk-box-cell {
+            width: 20px;
+            padding-top: 6px;
+            padding-bottom: 3px;
+        }
+
+        .chk-icon {
+            width: 14px;
+            height: 14px;
+            display: block;
+        }
+
+        /* Closing & Signatures */
+        .closing-copy {
+            font-size: 8.2pt;
+            color: #000000;
+            margin: 6px 0 9px 0;
+        }
+
+        .signatures-section {
+            margin-top: 6px;
+            page-break-inside: avoid;
+        }
+
+        .signatures-table {
+            width: 100%;
+        }
+
+        .signatures-table td.sig-col {
+            width: 47.5%;
+            vertical-align: top;
+            padding: 7px 10px;
+            border: 1px solid #CBD5E1;
+            background-color: #FFFFFF;
+        }
+
+        .signatures-table td.sig-spacer {
+            width: 5%;
+        }
+
+        .sig-role {
+            font-size: 6.8pt;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: #000000;
+            margin-bottom: 1px;
+        }
+
+        .sig-org {
+            font-size: 8.2pt;
+            font-weight: bold;
+            color: #000000;
+            margin-bottom: 5px;
+        }
+
+        .sig-canvas {
+            height: 46px;
+            border-bottom: 1px solid #CBD5E1;
+            margin-bottom: 4px;
+            text-align: center;
+            vertical-align: middle;
+        }
+
+        .sig-img {
+            max-height: 54px;
+            max-width: 220px;
+            width: auto;
+            margin-top: -4px;
+        }
+
+        .electronic-seal {
+            display: inline-block;
+            margin-top: 4px;
+            padding: 4px 8px;
+            border: 1px solid #CBD5E1;
+            background-color: #F8FAFC;
+            text-align: left;
+        }
+
+        .seal-title {
+            font-size: 6.6pt;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            color: #000000;
+            margin: 0 0 1px 0;
+        }
+
+        .seal-sub {
+            font-family: 'DejaVu Sans Mono', monospace;
+            font-size: 6.4pt;
+            color: #000000;
+            margin: 0;
+        }
+
+        .sig-placeholder-line {
+            padding-top: 15px;
+            font-size: 7.2pt;
+            color: #000000;
+        }
+
+        .sig-person {
+            font-size: 8.4pt;
+            font-weight: bold;
+            color: #000000;
+            margin: 0;
+        }
+
+        .sig-caption {
+            font-size: 6.9pt;
+            color: #000000;
+            margin: 1px 0 0 0;
+        }
+
+        /* Electronic Audit Trail */
+        .audit-trail {
+            margin-top: 7px;
+            padding: 5px 8px;
+            background-color: #F8FAFC;
+            border: 1px solid #CBD5E1;
+            font-size: 6.9pt;
+            color: #000000;
+            page-break-inside: avoid;
+        }
+
+        .audit-mono {
+            font-family: 'DejaVu Sans Mono', monospace;
+            color: #000000;
+        }
+    </style>
+</head>
+<body>
+    @php
+        $application = $offeringLetter->jobApplication;
+        $job = $application?->job;
+        $company = $job?->company;
+        $applicantProfile = $application?->applicantProfile;
+        $candidateUser = $application?->user;
+
+        $companyName = $company?->name ?? config('app.name', 'MIKA CAREER');
+        $companyAddress = $company?->formatted_address;
+        $companyHeaderMeta = array_filter([
+            $companyAddress ?: null,
+            $company?->phone ? 'Telp: ' . $company->phone : null,
+            $company?->email ? $company->email : null,
+        ]);
+
+        // Resolve local company logo safely for DomPDF
+        $logoLocalPath = null;
+        if (!empty($company?->logo) && !\Illuminate\Support\Str::startsWith($company->logo, ['http://', 'https://', '//'])) {
+            $cleanLogo = ltrim($company->logo, '/');
+            if (\Illuminate\Support\Str::startsWith($cleanLogo, 'storage/')) {
+                $cleanLogo = substr($cleanLogo, 8);
+            }
+            $storageCandidate = storage_path('app/public/' . $cleanLogo);
+            $publicCandidate = public_path($cleanLogo);
+            if (is_file($storageCandidate)) {
+                $logoLocalPath = $storageCandidate;
+            } elseif (is_file($publicCandidate)) {
+                $logoLocalPath = $publicCandidate;
+            }
+        }
+        if (!$logoLocalPath && is_file(public_path('images/mikaaaa.png'))) {
+            $logoLocalPath = public_path('images/mikaaaa.png');
+        }
+
+        // Resolve candidate data
+        $candidateName = $applicantProfile?->full_name ?: ($candidateUser?->name ?? 'Kandidat');
+        $candidateContactParts = array_filter([
+            $candidateUser?->email,
+            $applicantProfile?->phone,
+        ]);
+        $candidateLocationText = $applicantProfile?->formatted_location ?: $applicantProfile?->city;
+
+        // Resolve signature images safely (supports real storage and faked test disk)
+        $signatureLocalPath = \App\Models\OfferingLetter::resolvePublicStorageFilePath($offeringLetter->signature_path);
+        $adminSignatureLocalPath = \App\Models\OfferingLetter::resolvePublicStorageFilePath($offeringLetter->admin_signature_path);
+
+        // Formatted dates & numbers
+        $issuedDateText = ($offeringLetter->created_at ?? now())
+            ->copy()
+            ->timezone('Asia/Jakarta')
+            ->locale('id')
+            ->translatedFormat('d F Y');
+
+        $joinDateText = $offeringLetter->join_date
+            ? $offeringLetter->join_date->copy()->locale('id')->translatedFormat('d F Y')
+            : '-';
+
+        $joinDayText = $offeringLetter->join_date
+            ? $offeringLetter->join_date->copy()->locale('id')->translatedFormat('l')
+            : '';
+
+        $contractEndDateText = ($offeringLetter->effective_employee_type !== 'permanent' && $offeringLetter->contract_end_date)
+            ? $offeringLetter->contract_end_date->copy()->locale('id')->translatedFormat('d F Y')
+            : null;
+        $contractDurationLabel = $offeringLetter->contract_duration_label;
+        $employeeTypeLabel = $offeringLetter->employee_type_label;
+        $jobEmploymentType = trim((string) ($job?->employment_type ?? ''));
+
+        $expiredAtText = $offeringLetter->expired_at
+            ? $offeringLetter->expired_at->copy()->timezone('Asia/Jakarta')->locale('id')->translatedFormat('d F Y, H:i') . ' WIB'
+            : '-';
+
+        $signedAtText = $offeringLetter->signed_at
+            ? $offeringLetter->signed_at->copy()->timezone('Asia/Jakarta')->locale('id')->translatedFormat('d F Y, H:i:s') . ' WIB'
+            : null;
+
+        $salaryText = 'Rp ' . number_format((int) $offeringLetter->salary_amount, 0, ',', '.');
+
+        // Status badge class & label
+        $effectiveStatus = $offeringLetter->isExpired() ? 'expired' : $offeringLetter->status;
+        $statusClass = match ($effectiveStatus) {
+            'accepted' => 'status-accepted',
+            'sent' => 'status-sent',
+            'rejected' => 'status-rejected',
+            default => 'status-neutral',
+        };
+        $statusText = match ($effectiveStatus) {
+            'accepted' => 'Diterima & Ditandatangani',
+            'sent' => 'Menunggu Konfirmasi',
+            'rejected' => 'Ditolak',
+            'expired' => 'Kedaluwarsa',
+            'draft' => 'Draft',
+            default => ucfirst((string) $effectiveStatus),
+        };
+
+        $benefitsText = trim((string) ($offeringLetter->benefits ?? ''));
+        $notesText = trim((string) ($offeringLetter->notes ?? ''));
+        $rejectionText = trim((string) ($offeringLetter->rejection_reason ?? ''));
+        $issuerCity = $company?->city ? ucwords(strtolower(trim($company->city))) : null;
+
+        // Crisp vector checkboxes for DomPDF (prevents font baseline misalignment)
+        $checkedBoxSvg = 'data:image/svg+xml;base64,' . base64_encode(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14">'
+            . '<rect x="0.8" y="0.8" width="12.4" height="12.4" rx="1.8" fill="#FFFFFF" stroke="#000000" stroke-width="1.3"/>'
+            . '<path d="M3.3 7.2 L5.9 9.8 L10.7 4.2" fill="none" stroke="#000000" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'
+            . '</svg>'
+        );
+        $uncheckedBoxSvg = 'data:image/svg+xml;base64,' . base64_encode(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14">'
+            . '<rect x="0.8" y="0.8" width="12.4" height="12.4" rx="1.8" fill="#FFFFFF" stroke="#000000" stroke-width="1.3"/>'
+            . '</svg>'
+        );
+    @endphp
+
+    <!-- Fixed Print Footer -->
+    <div class="pdf-footer">
+        <table>
+            <tr>
+                <td class="pdf-footer-left">
+                    {{ $companyName }} | Dokumen Resmi Penawaran Kerja (Rahasia)
+                </td>
+                <td class="pdf-footer-right">
+                    Ref: {{ $offeringLetter->letter_number }} | Hal. <span class="page-num"></span>
+                </td>
+            </tr>
+        </table>
+    </div>
+
+    <!-- Simple Compact Corporate Letterhead -->
+    <table class="letterhead-table">
+        <tr>
+            <td class="brand-cell">
+                <table>
+                    <tr>
+                        @if ($logoLocalPath)
+                            <td class="brand-logo-cell">
+                                <img src="{{ $logoLocalPath }}" alt="{{ $companyName }}" class="company-logo">
+                            </td>
+                        @endif
+                        <td style="vertical-align: middle;">
+                            <p class="company-name">{{ $companyName }}</p>
+                            @if (!empty($companyHeaderMeta))
+                                <p class="company-contact">{{ implode(' | ', $companyHeaderMeta) }}</p>
+                            @endif
+                        </td>
+                    </tr>
+                </table>
+            </td>
+            <td class="doc-meta-cell">
+                <h1 class="doc-title">Offering Letter</h1>
+                <p class="doc-meta-line">
+                    <span class="doc-number">{{ $offeringLetter->letter_number }}</span> &ndash; {{ $issuedDateText }}
+                </p>
+                <span class="status-tag {{ $statusClass }}">{{ $statusText }}</span>
+            </td>
+        </tr>
+    </table>
+
+    <!-- Two-Tone Header Divider -->
+    <table class="rule-table">
+        <tr>
+            <td class="rule-accent"></td>
+            <td class="rule-main"></td>
+        </tr>
+    </table>
+
+    <!-- 2-Column Addressee & Correspondence Strip -->
+    <table class="correspondence-table">
+        <tr>
+            <td class="corr-left">
+                <div class="corr-label">Kepada Yth.</div>
+                <div class="addressee-name">{{ $candidateName }}</div>
+                @if (!empty($candidateContactParts))
+                    <p class="addressee-meta">{{ implode(' | ', $candidateContactParts) }}</p>
+                @endif
+                @if (!empty($candidateLocationText))
+                    <p class="addressee-meta">{{ $candidateLocationText }}</p>
+                @endif
+            </td>
+            <td class="corr-right">
+                <div class="corr-label">Perihal &amp; Sifat Surat</div>
+                <div class="subject-title">Penawaran Kerja: {{ $offeringLetter->position_title }}</div>
+                <p class="addressee-meta">Pribadi dan Rahasia (Confidential)</p>
+            </td>
+        </tr>
+    </table>
+
+    <p class="opening-copy">
+        Berdasarkan hasil rangkaian proses seleksi administrasi, tes dan wawancara yang telah Anda jalani bersama tim rekrutmen
+        <strong>{{ $companyName }}</strong>, kami dengan senang hati menyampaikan penawaran kerja resmi kepada Anda
+        untuk bergabung pada posisi <strong>{{ $offeringLetter->position_title }}</strong> dengan ketentuan sebagai berikut.
+    </p>
+
+    <!-- 3-Column Executive Key Terms Band -->
+    <table class="highlights-band">
+        <tr>
+            <td>
+                <div class="hl-label">Posisi / Jabatan</div>
+                <div class="hl-value">{{ $offeringLetter->position_title }}</div>
+                @if (!empty($offeringLetter->department))
+                    <div class="hl-sub">Dept. {{ $offeringLetter->department }}</div>
+                @endif
+            </td>
+            <td>
+                <div class="hl-label">Gaji Pokok</div>
+                <div class="hl-value hl-value-accent">{{ $salaryText }}</div>
+                <div class="hl-sub">per bulan</div>
+            </td>
+            <td class="last-col">
+                <div class="hl-label">Tanggal Mulai Kerja</div>
+                <div class="hl-value">{{ $joinDateText }}</div>
+                @if ($contractEndDateText)
+                    <div class="hl-sub">s/d {{ $contractEndDateText }}</div>
+                @elseif ($joinDayText !== '')
+                    <div class="hl-sub">{{ $joinDayText }}</div>
+                @endif
+            </td>
+        </tr>
+    </table>
+
+    <!-- Detailed Offer Specifications (No Redundant Fields) -->
+    <div class="section-heading">Rincian Ketentuan Penawaran</div>
+    <table class="details-table">
+        <tr>
+            <td class="details-label">Status Kepegawaian</td>
+            <td class="details-val">
+                {{ $employeeTypeLabel }}@if ($jobEmploymentType !== '') ({{ $jobEmploymentType }})@endif
+            </td>
+        </tr>
+        @if ($contractEndDateText)
+            <tr>
+                <td class="details-label">Masa Kontrak / Periode</td>
+                <td class="details-val">
+                    {{ $joinDateText }} s/d {{ $contractEndDateText }}@if ($contractDurationLabel) ({{ $contractDurationLabel }})@endif
+                </td>
+            </tr>
+        @endif
+        <tr>
+            <td class="details-label">Lokasi Penempatan</td>
+            <td class="details-val">{{ $offeringLetter->work_location ?: '-' }}</td>
+        </tr>
+        <tr>
+            <td class="details-label">Batas Waktu Konfirmasi</td>
+            <td class="details-val deadline-text">{{ $expiredAtText }}</td>
+        </tr>
+        @if ($benefitsText !== '')
+            <tr>
+                <td class="details-label">Tunjangan &amp; Benefit</td>
+                <td class="details-val">{!! nl2br(e($benefitsText)) !!}</td>
+            </tr>
+        @endif
+    </table>
+
+    @if ($notesText !== '')
+        <div class="memo-block">
+            <div class="memo-title">Catatan Tambahan dari Tim HR</div>
+            <div class="memo-body">{!! nl2br(e($notesText)) !!}</div>
+        </div>
+    @endif
+
+    @if ($effectiveStatus === 'rejected' && $rejectionText !== '')
+        <div class="rejection-block">
+            <div class="rejection-title">Alasan Penolakan / Catatan Kandidat</div>
+            <div class="rejection-body">{!! nl2br(e($rejectionText)) !!}</div>
+        </div>
+    @endif
+
+    <!-- Applicant Confirmation Checklist -->
+    @if (!empty($offeringLetter->checklist_items))
+        <div class="checklist-section">
+            <div class="section-heading">Pernyataan &amp; Konfirmasi Persetujuan Pelamar</div>
+            <table class="checklist-table">
+                @foreach ($offeringLetter->checklist_items as $item)
+                    @php $isAgreed = !empty($item['agreed']); @endphp
+                    <tr>
+                        <td class="chk-box-cell">
+                            <img src="{{ $isAgreed ? $checkedBoxSvg : $uncheckedBoxSvg }}" alt="{{ $isAgreed ? 'Disetujui' : 'Belum disetujui' }}" class="chk-icon">
+                        </td>
+                        <td>{{ $item['question'] ?? '' }}</td>
+                    </tr>
+                @endforeach
+            </table>
+        </div>
+    @endif
+
+    <!-- Closing & Signatures -->
+    <div class="signatures-section">
+        <p class="closing-copy">
+            @if ($effectiveStatus === 'accepted')
+                Dokumen penawaran kerja ini telah disetujui dan ditandatangani secara elektronik oleh pelamar.
+                Selamat bergabung dan kami menantikan kontribusi Anda bersama <strong>{{ $companyName }}</strong>.
+            @elseif ($effectiveStatus === 'rejected')
+                Dokumen penawaran kerja ini berstatus ditolak oleh kandidat dan disimpan sebagai catatan arsip rekrutmen
+                <strong>{{ $companyName }}</strong>.
+            @else
+                Apabila Anda menyetujui seluruh ketentuan di atas, silakan melakukan konfirmasi persetujuan dan membubuhkan
+                tanda tangan digital melalui portal pelamar paling lambat pada <strong>{{ $expiredAtText }}</strong>.
+            @endif
+        </p>
+
+        <table class="signatures-table">
+            <tr>
+                <td class="sig-col">
+                    <div class="sig-role">Pihak Perusahaan</div>
+                    <div class="sig-org">{{ $companyName }}</div>
+                    <div class="sig-canvas">
+                        @if ($adminSignatureLocalPath)
+                            <img src="{{ $adminSignatureLocalPath }}" class="sig-img" alt="Tanda Tangan Perusahaan">
+                        @else
+                            <div class="electronic-seal">
+                                <p class="seal-title">Otorisasi Elektronik Resmi</p>
+                                <p class="seal-sub">Ref: {{ $offeringLetter->letter_number }} | {{ $issuedDateText }}</p>
+                            </div>
+                        @endif
+                    </div>
+                    <p class="sig-person">{{ $offeringLetter->creator->name ?? 'Tim HR' }}</p>
+                    <p class="sig-caption">
+                        HRD / Manajemen{{ $issuerCity ? ' (' . $issuerCity . ')' : '' }}
+                    </p>
+                </td>
+                <td class="sig-spacer"></td>
+                <td class="sig-col">
+                    <div class="sig-role">Pihak Pelamar (Menyetujui)</div>
+                    <div class="sig-org">{{ $offeringLetter->position_title }}</div>
+                    <div class="sig-canvas">
+                        @if ($signatureLocalPath)
+                            <img src="{{ $signatureLocalPath }}" class="sig-img" alt="Tanda Tangan Pelamar">
+                        @else
+                            <div class="sig-placeholder-line">Menunggu tanda tangan pelamar</div>
+                        @endif
+                    </div>
+                    <p class="sig-person">{{ $candidateName }}</p>
+                    <p class="sig-caption">
+                        @if ($signedAtText)
+                            Ditandatangani pada {{ $signedAtText }}
+                        @else
+                            Kandidat Terpilih
+                        @endif
+                    </p>
+                </td>
+            </tr>
+        </table>
+    </div>
+
+    @if ($signedAtText)
+        <div class="audit-trail">
+            <strong>Verifikasi Tanda Tangan Elektronik:</strong>
+            Dokumen <span class="audit-mono">{{ $offeringLetter->letter_number }}</span> disetujui secara elektronik oleh
+            <strong>{{ $candidateName }}</strong> pada <span class="audit-mono">{{ $signedAtText }}</span>
+            @if (!empty($offeringLetter->signed_ip))
+                (IP: <span class="audit-mono">{{ $offeringLetter->signed_ip }}</span>).
+            @endif
+        </div>
+    @endif
+</body>
+</html>

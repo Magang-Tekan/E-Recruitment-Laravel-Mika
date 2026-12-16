@@ -1,0 +1,466 @@
+<div x-data="{
+    showRejectClientModal: false,
+    isSubmittingReject: false,
+    rejectReasonInput: '',
+    openRejectClientModal() {
+        this.isSubmittingReject = false;
+        this.showRejectClientModal = true;
+    },
+    closeRejectClientModal() {
+        if (this.isSubmittingReject) return;
+        this.showRejectClientModal = false;
+        if (this.$wire.showRejectModal) {
+            this.$wire.set('showRejectModal', false);
+        }
+    },
+    async submitRejectClientModal() {
+        if (this.isSubmittingReject) return;
+        this.isSubmittingReject = true;
+        try {
+            const ok = await this.$wire.rejectOfferingDirect(this.rejectReasonInput);
+            if (ok) {
+                this.showRejectClientModal = false;
+                this.rejectReasonInput = '';
+            }
+        } finally {
+            this.isSubmittingReject = false;
+        }
+    }
+}">
+<div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+    <!-- Header Card -->
+    <div class="relative overflow-hidden bg-white dark:bg-[#0D1527] rounded-2xl shadow-sm border border-slate-200/80 dark:border-[#1D2E54] border-l-4 border-l-emerald-600 dark:border-l-[#93F514] p-5 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="space-y-1.5">
+                <a href="{{ route('profile', ['tab' => 'riwayat']) }}" class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-[#93F514] hover:underline">
+                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+                    </svg>
+                    <span>Kembali ke Riwayat Lamaran</span>
+                </a>
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <h1 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Offering Letter</h1>
+                    <span class="px-2.5 py-0.5 rounded-lg text-[11px] font-mono font-semibold bg-slate-100 dark:bg-[#14203A] text-slate-700 dark:text-[#93A5C9] border border-slate-200 dark:border-[#1D2E54]">
+                        {{ $offeringLetter->letter_number }}
+                    </span>
+                </div>
+                <p class="text-xs text-slate-500 dark:text-[#93A5C9] font-medium">
+                    {{ $offeringLetter->jobApplication?->job?->company?->name ?? config('app.name') }} &bull; {{ $offeringLetter->position_title }}
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                @php
+                    $statusBadge = match(true) {
+                        $offeringLetter->status === 'accepted' => 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-[#93F514] dark:border-emerald-800/60',
+                        $offeringLetter->status === 'rejected' => 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60',
+                        $offeringLetter->isExpired() || $offeringLetter->status === 'expired' => 'bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+                        default => 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60',
+                    };
+                @endphp
+                <span class="px-3 py-1.5 text-xs font-bold rounded-full border {{ $statusBadge }}">
+                    {{ $offeringLetter->status_label }}
+                </span>
+
+                @if ($offeringLetter->status === 'accepted')
+                    <a href="{{ route('offering_letter.download', ['id' => $offeringLetter->id, 'download' => 1]) }}" target="_blank"
+                       class="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-[#93F514] dark:hover:bg-[#82dc12] dark:text-black text-xs font-bold rounded-xl shadow-sm transition">
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                        <span>Download PDF Final</span>
+                    </a>
+                @endif
+            </div>
+        </div>
+    </div>
+
+    @if (! empty($flashSuccess))
+        <div wire:key="ol-view-flash-ok-{{ hrtime(true) }}"
+             x-data="{ show: true }"
+             x-init="setTimeout(() => show = false, 5000)"
+             x-show="show"
+             x-transition.opacity.duration.300ms
+             class="flex items-center justify-between gap-3 p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-[#93F514] text-xs font-semibold shadow-xs">
+            <div class="flex items-center gap-3">
+                <svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                </svg>
+                <span>{{ $flashSuccess }}</span>
+            </div>
+            <button type="button" @click="show = false" class="text-emerald-500 hover:text-emerald-700 dark:hover:text-emerald-200 cursor-pointer shrink-0">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+        </div>
+    @endif
+    @if (! empty($flashError))
+        <div wire:key="ol-view-flash-err-{{ hrtime(true) }}"
+             x-data="{ show: true }"
+             x-init="setTimeout(() => show = false, 6000)"
+             x-show="show"
+             x-transition.opacity.duration.300ms
+             class="flex items-center justify-between gap-3 p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs font-semibold shadow-xs">
+            <div class="flex items-center gap-3">
+                <svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span>{{ $flashError }}</span>
+            </div>
+            <button type="button" @click="show = false" class="text-rose-500 hover:text-rose-700 dark:hover:text-rose-200 cursor-pointer shrink-0">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+        </div>
+    @endif
+
+    <!-- Bagian 1: Ringkasan Penawaran Kerja -->
+    <div class="bg-white dark:bg-[#0D1527] rounded-2xl border border-slate-200/80 dark:border-[#1D2E54] p-5 sm:p-6 shadow-sm space-y-5">
+        <div class="flex items-start gap-3 border-b border-slate-100 dark:border-[#1D2E54] pb-4">
+            <span class="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-[#14203A] border border-emerald-200 dark:border-[#1D2E54] text-emerald-700 dark:text-[#93F514] text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">1</span>
+            <div>
+                <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-snug">Ringkasan Penawaran Kerja</h2>
+                <p class="text-xs text-slate-500 dark:text-[#93A5C9] mt-0.5">Harap periksa seluruh rincian posisi, kompensasi, dan jadwal mulai kerja Anda di bawah ini.</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            <div class="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#14203A]/70 border border-slate-200/70 dark:border-[#1D2E54]">
+                <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-[#93A5C9]">Posisi / Jabatan</p>
+                <p class="text-sm font-bold text-slate-900 dark:text-white mt-1">{{ $offeringLetter->position_title }}</p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#14203A]/70 border border-slate-200/70 dark:border-[#1D2E54]">
+                <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-[#93A5C9]">Departemen</p>
+                <p class="text-sm font-bold text-slate-900 dark:text-white mt-1">{{ $offeringLetter->department ?: '-' }}</p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/50">
+                <p class="text-[10.5px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">Gaji Pokok</p>
+                <p class="text-sm font-extrabold text-emerald-700 dark:text-[#93F514] mt-1">Rp {{ number_format($offeringLetter->salary_amount, 0, ',', '.') }} / bulan</p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#14203A]/70 border border-slate-200/70 dark:border-[#1D2E54]">
+                <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-[#93A5C9]">Status Hubungan Kerja</p>
+                <p class="text-sm font-bold text-slate-900 dark:text-white mt-1">{{ $offeringLetter->employee_type_label }}</p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#14203A]/70 border border-slate-200/70 dark:border-[#1D2E54]">
+                <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-[#93A5C9]">Tanggal Mulai Kerja</p>
+                <p class="text-sm font-bold text-slate-900 dark:text-white mt-1">{{ $offeringLetter->join_date->copy()->locale('id')->translatedFormat('d F Y') }}</p>
+            </div>
+            @if ($offeringLetter->effective_employee_type !== 'permanent' && $offeringLetter->contract_end_date)
+                <div class="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#14203A]/70 border border-slate-200/70 dark:border-[#1D2E54]">
+                    <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-[#93A5C9]">Berakhir Kontrak / Periode</p>
+                    <p class="text-sm font-bold text-slate-900 dark:text-white mt-1">
+                        {{ $offeringLetter->contract_end_date->copy()->locale('id')->translatedFormat('d F Y') }}
+                        @if ($offeringLetter->contract_duration_label)
+                            <span class="text-xs font-normal text-slate-500 dark:text-[#93A5C9]">({{ $offeringLetter->contract_duration_label }})</span>
+                        @endif
+                    </p>
+                </div>
+            @endif
+            <div class="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#14203A]/70 border border-slate-200/70 dark:border-[#1D2E54]">
+                <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-[#93A5C9]">Lokasi Kerja</p>
+                <p class="text-sm font-bold text-slate-900 dark:text-white mt-1">{{ $offeringLetter->work_location ?: '-' }}</p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-rose-50/70 dark:bg-rose-950/20 border border-rose-200/80 dark:border-rose-900/50">
+                <p class="text-[10.5px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">Batas Waktu Konfirmasi</p>
+                <p class="text-sm font-bold text-rose-700 dark:text-rose-300 mt-1">{{ $offeringLetter->expired_at->copy()->timezone('Asia/Jakarta')->locale('id')->translatedFormat('d F Y, H:i') }} WIB</p>
+            </div>
+        </div>
+
+        @if ($offeringLetter->benefits || $offeringLetter->notes)
+            <div class="grid grid-cols-1 {{ $offeringLetter->benefits && $offeringLetter->notes ? 'sm:grid-cols-2' : '' }} gap-3.5 pt-1">
+                @if ($offeringLetter->benefits)
+                    <div class="p-4 rounded-xl bg-slate-50/80 dark:bg-[#14203A]/50 border border-slate-200/70 dark:border-[#1D2E54]">
+                        <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300 mb-1.5">Tunjangan &amp; Benefit</p>
+                        <p class="text-xs text-slate-700 dark:text-[#93A5C9] whitespace-pre-line leading-relaxed">{{ $offeringLetter->benefits }}</p>
+                    </div>
+                @endif
+                @if ($offeringLetter->notes)
+                    <div class="p-4 rounded-xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/40">
+                        <p class="text-[10.5px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 mb-1.5">Catatan Tambahan</p>
+                        <p class="text-xs text-slate-700 dark:text-[#93A5C9] whitespace-pre-line leading-relaxed">{{ $offeringLetter->notes }}</p>
+                    </div>
+                @endif
+            </div>
+        @endif
+        @if ($offeringLetter->admin_signature_path)
+            <div class="p-4 rounded-xl bg-slate-50/80 dark:bg-[#14203A]/50 border border-slate-200/70 dark:border-[#1D2E54] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-[#93A5C9]">Diterbitkan &amp; Ditandatangani Oleh</p>
+                    <p class="text-sm font-bold text-slate-900 dark:text-white mt-0.5">{{ $offeringLetter->creator?->name ?? 'Tim HR' }}</p>
+                    <p class="text-[11px] text-slate-500 dark:text-[#93A5C9]">HRD / Manajemen &bull; {{ $offeringLetter->jobApplication?->job?->company?->name ?? config('app.name') }}</p>
+                </div>
+                <img src="{{ asset('storage/' . ltrim($offeringLetter->admin_signature_path, '/')) }}" alt="Tanda Tangan Perusahaan" class="h-16 bg-white rounded-xl border border-slate-200 p-1.5 self-start sm:self-center">
+            </div>
+        @endif
+    </div>
+
+    @if ($offeringLetter->status === 'sent' && !$offeringLetter->isExpired())
+        <!-- Bagian 2 & 3: Form Persetujuan & Tanda Tangan Digital -->
+        <div class="bg-white dark:bg-[#0D1527] rounded-2xl border border-slate-200/80 dark:border-[#1D2E54] shadow-sm overflow-hidden">
+            <div class="p-5 sm:p-6 space-y-6">
+                <!-- Bagian 2: Konfirmasi Persetujuan -->
+                <div class="space-y-3.5">
+                    @php
+                        $totalChecklist = count($offeringLetter->checklist_items ?? []);
+                        $checkedCount = collect($agreedItems)->filter()->count();
+                    @endphp
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#1D2E54]">
+                        <div class="flex items-start gap-3">
+                            <span class="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-[#14203A] border border-emerald-200 dark:border-[#1D2E54] text-emerald-700 dark:text-[#93F514] text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">2</span>
+                            <div>
+                                <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-snug">Konfirmasi Persetujuan</h2>
+                                <p class="text-xs text-slate-500 dark:text-[#93A5C9] mt-0.5">Baca dan centang seluruh poin persetujuan di bawah ini sebelum menandatangani.</p>
+                            </div>
+                        </div>
+                        <span class="self-start sm:self-auto px-2.5 py-1 rounded-lg text-[11px] font-bold border {{ $checkedCount === $totalChecklist && $totalChecklist > 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-[#93F514] dark:border-emerald-800/60' : 'bg-slate-50 text-slate-600 border-slate-200 dark:bg-[#14203A] dark:text-[#93A5C9] dark:border-[#1D2E54]' }}">
+                            {{ $checkedCount }} / {{ $totalChecklist }} disetujui
+                        </span>
+                    </div>
+
+                    <div class="space-y-2.5">
+                        @foreach ($offeringLetter->checklist_items ?? [] as $idx => $item)
+                            @php $isItemChecked = ! empty($agreedItems[$idx]); @endphp
+                            <label wire:key="ol-chk-{{ $idx }}"
+                                   class="flex items-center gap-3 p-3.5 rounded-xl border cursor-pointer transition {{ $isItemChecked ? 'border-emerald-300 dark:border-emerald-700/70 bg-emerald-50/50 dark:bg-emerald-950/20' : 'border-slate-200 dark:border-[#1D2E54] bg-slate-50/60 dark:bg-[#14203A]/40 hover:bg-slate-100/70 dark:hover:bg-[#14203A]' }}">
+                                <input type="checkbox" wire:model.live="agreedItems.{{ $idx }}"
+                                       class="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0">
+                                <span class="text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 leading-snug">{{ $item['question'] ?? '' }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+                    @error('checklist')
+                        <p class="text-xs text-rose-500 font-semibold">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <!-- Bagian 3: Tanda Tangan Digital -->
+                <div class="space-y-4 pt-5 border-t border-slate-100 dark:border-[#1D2E54]">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex items-start gap-3">
+                            <span class="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-[#14203A] border border-emerald-200 dark:border-[#1D2E54] text-emerald-700 dark:text-[#93F514] text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">3</span>
+                            <div>
+                                <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-snug">Tanda Tangan Digital</h2>
+                                <p class="text-xs text-slate-500 dark:text-[#93A5C9] mt-0.5">Gambar tanda tangan Anda pada kanvas di bawah atau unggah foto tanda tangan.</p>
+                            </div>
+                        </div>
+
+                        <div class="inline-flex rounded-xl bg-slate-100 dark:bg-[#14203A] p-1 text-xs font-semibold border border-slate-200 dark:border-[#1D2E54] self-start sm:self-auto shrink-0">
+                            <button type="button" wire:click="$set('signatureMode', 'draw')"
+                                    class="px-3.5 py-1.5 rounded-lg transition cursor-pointer {{ $signatureMode === 'draw' ? 'bg-white dark:bg-[#0D1527] text-slate-900 dark:text-white shadow-xs' : 'text-slate-500 dark:text-[#93A5C9]' }}">
+                                Gambar TTD
+                            </button>
+                            <button type="button" wire:click="$set('signatureMode', 'upload')"
+                                    class="px-3.5 py-1.5 rounded-lg transition cursor-pointer {{ $signatureMode === 'upload' ? 'bg-white dark:bg-[#0D1527] text-slate-900 dark:text-white shadow-xs' : 'text-slate-500 dark:text-[#93A5C9]' }}">
+                                Upload Foto TTD
+                            </button>
+                        </div>
+                    </div>
+
+                    @if ($signatureMode === 'draw')
+                        <div wire:key="sig-mode-draw" wire:ignore x-data="{
+                            pad: null,
+                            loadError: false,
+                            init() {
+                                const setupPad = () => {
+                                    const canvas = this.$refs.canvas;
+                                    if (!canvas || typeof window.SignaturePad === 'undefined') return;
+                                    if (canvas.offsetWidth === 0) return;
+                                    const ratio = Math.max(window.devicePixelRatio || 1, 1);
+                                    const targetW = Math.round(canvas.offsetWidth * ratio);
+                                    const targetH = Math.round(canvas.offsetHeight * ratio);
+                                    if (this.pad && Math.abs(canvas.width - targetW) <= 2) return;
+                                    canvas.width = targetW;
+                                    canvas.height = targetH;
+                                    canvas.getContext('2d').scale(ratio, ratio);
+                                    this.pad = new window.SignaturePad(canvas, {
+                                        backgroundColor: 'rgb(255, 255, 255)',
+                                        penColor: 'rgb(15, 23, 42)'
+                                    });
+                                    this.pad.addEventListener('endStroke', () => {
+                                        $wire.set('signatureData', this.pad.toDataURL('image/png'), false);
+                                    });
+                                };
+
+                                if (typeof window.SignaturePad !== 'undefined') {
+                                    this.$nextTick(() => setupPad());
+                                    return;
+                                }
+
+                                let script = document.getElementById('signature-pad-cdn');
+                                if (!script) {
+                                    script = document.createElement('script');
+                                    script.id = 'signature-pad-cdn';
+                                    script.src = 'https://cdn.jsdelivr.net/npm/signature_pad@4.1.7/dist/signature_pad.umd.min.js';
+                                    script.async = true;
+                                    script.onload = () => this.$nextTick(() => setupPad());
+                                    script.onerror = () => { this.loadError = true; };
+                                    document.head.appendChild(script);
+                                } else {
+                                    script.addEventListener('load', () => this.$nextTick(() => setupPad()));
+                                }
+                            },
+                            clear() {
+                                if (this.pad) this.pad.clear();
+                                $wire.set('signatureData', '', false);
+                            }
+                        }" class="space-y-2.5">
+                            <div class="relative border-2 border-dashed border-slate-300 dark:border-slate-600 rounded-2xl bg-white overflow-hidden">
+                                <canvas x-ref="canvas"
+                                        style="cursor: url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M3 21l3.75-.75L20.5 6.5a2.12 2.12 0 0 0-3-3L3.75 17.25L3 21z' fill='%230f172a' stroke='%23ffffff' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E&quot;) 3 21, default;"
+                                        class="w-full h-44 sm:h-48 touch-none block"></canvas>
+                                <div class="pointer-events-none absolute bottom-2.5 left-3.5 text-[10px] font-medium text-slate-400">
+                                    Goreskan tanda tangan Anda di area ini
+                                </div>
+                            </div>
+                            <template x-if="loadError">
+                                <p class="text-xs text-amber-600">Gagal memuat kanvas tanda tangan. Silakan gunakan tab "Upload Foto TTD".</p>
+                            </template>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-[11px] text-slate-400 dark:text-[#93A5C9]">Pastikan tanda tangan jelas sebelum mengirim.</span>
+                                <button type="button" @click="clear()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-[#14203A] hover:text-rose-600 transition cursor-pointer">
+                                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                    </svg>
+                                    <span>Hapus / Ulangi TTD</span>
+                                </button>
+                            </div>
+                        </div>
+                    @else
+                        <div wire:key="sig-mode-upload" class="space-y-3 p-4 rounded-2xl border-2 border-dashed border-slate-300 dark:border-[#1D2E54] bg-slate-50/50 dark:bg-[#14203A]/40">
+                            <input type="file" wire:model="signatureUpload" accept="image/png,image/jpeg,.png,.jpg,.jpeg"
+                                   class="block w-full text-xs text-slate-500 dark:text-[#93A5C9] file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-600 file:text-white hover:file:bg-emerald-500 cursor-pointer">
+                            <p class="text-[11px] text-slate-400 dark:text-[#93A5C9]">Format yang didukung: PNG, JPG, JPEG (maks. 2 MB).</p>
+
+                            <div wire:loading wire:target="signatureUpload" class="flex items-center gap-2 text-xs font-semibold text-emerald-600 dark:text-[#93F514]">
+                                <svg class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                </svg>
+                                <span>Mengunggah foto tanda tangan...</span>
+                            </div>
+
+                            @if ($signatureUpload && ! $errors->has('signatureUpload'))
+                                @php
+                                    $previewUrl = null;
+                                    try {
+                                        if (method_exists($signatureUpload, 'isPreviewable') && $signatureUpload->isPreviewable()) {
+                                            $previewUrl = $signatureUpload->temporaryUrl();
+                                        }
+                                    } catch (\Throwable $e) {
+                                        $previewUrl = null;
+                                    }
+                                @endphp
+                                <div class="flex items-center gap-3 pt-1">
+                                    @if ($previewUrl)
+                                        <img src="{{ $previewUrl }}" alt="Preview TTD" class="h-24 border border-slate-200 rounded-xl p-1.5 bg-white">
+                                    @endif
+                                    <div class="text-xs space-y-1">
+                                        <p class="font-semibold text-emerald-700 dark:text-[#93F514]">Foto TTD siap dikirim</p>
+                                        <button type="button" wire:click="$set('signatureUpload', null)" class="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer">
+                                            Hapus &amp; Pilih Ulang
+                                        </button>
+                                    </div>
+                                </div>
+                            @endif
+                            @error('signatureUpload') <p class="text-xs text-rose-500 font-medium">{{ $message }}</p> @enderror
+                        </div>
+                    @endif
+
+                    @error('signature')
+                        <p class="text-xs text-rose-500 font-semibold">{{ $message }}</p>
+                    @enderror
+                </div>
+            </div>
+
+            <!-- Action Footer -->
+            <div class="px-5 sm:px-6 py-4 bg-slate-50/80 dark:bg-[#14203A]/50 border-t border-slate-200/80 dark:border-[#1D2E54] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                <button type="button" @click="openRejectClientModal()"
+                        class="px-4 py-2.5 text-xs font-bold rounded-xl border border-rose-300 dark:border-rose-800/60 bg-white dark:bg-[#0D1527] text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition cursor-pointer">
+                    Tolak Penawaran
+                </button>
+                <button type="button" wire:click="acceptAndSign" wire:loading.attr="disabled"
+                        class="px-6 py-2.5 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-[#93F514] dark:hover:bg-[#82dc12] dark:text-black shadow-md shadow-emerald-600/20 dark:shadow-[#93F514]/20 disabled:opacity-60 transition cursor-pointer">
+                    <span wire:loading.remove wire:target="acceptAndSign">Terima &amp; Kirim Tanda Tangan</span>
+                    <span wire:loading wire:target="acceptAndSign">Menyimpan Tanda Tangan...</span>
+                </button>
+            </div>
+        </div>
+    @elseif ($offeringLetter->status === 'accepted')
+        <div class="bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/60 rounded-2xl p-5 sm:p-6 space-y-3">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-900/50 text-emerald-600 dark:text-[#93F514] flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
+                    </svg>
+                </div>
+                <div>
+                    <h3 class="text-sm sm:text-base font-bold text-emerald-800 dark:text-[#93F514]">Offering Letter Telah Ditandatangani</h3>
+                    <p class="text-xs text-emerald-700 dark:text-emerald-300">
+                        Ditandatangani pada {{ $offeringLetter->signed_at?->copy()->timezone('Asia/Jakarta')->locale('id')->translatedFormat('d F Y, H:i') }} WIB.
+                    </p>
+                </div>
+            </div>
+            @if ($offeringLetter->signature_path)
+                <div class="h-24 bg-white rounded-xl border border-emerald-200 overflow-hidden inline-flex items-center justify-center px-3">
+                    <img src="{{ asset('storage/' . $offeringLetter->signature_path) }}" alt="Tanda Tangan Anda" class="h-full w-auto object-contain scale-125">
+                </div>
+            @endif
+        </div>
+    @elseif ($offeringLetter->status === 'rejected')
+        <div class="bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/60 rounded-2xl p-5 sm:p-6 space-y-2">
+            <h3 class="text-sm sm:text-base font-bold text-rose-800 dark:text-rose-300">Offering Letter Ditolak</h3>
+            <p class="text-xs sm:text-sm text-rose-700 dark:text-rose-400">Alasan: {{ $offeringLetter->rejection_reason }}</p>
+        </div>
+    @else
+        <div class="bg-slate-100 dark:bg-[#14203A] border border-slate-200 dark:border-[#1D2E54] rounded-2xl p-5 sm:p-6">
+            <p class="text-xs sm:text-sm font-medium text-slate-600 dark:text-[#93A5C9]">Offering Letter ini telah kedaluwarsa atau belum dikirim.</p>
+        </div>
+    @endif
+</div>
+
+<!-- Reject Modal (Instant Alpine + Click Outside Close, Outside space-y-5) -->
+<div x-show="showRejectClientModal || $wire.showRejectModal"
+     style="display: none;"
+     @click.self="closeRejectClientModal()"
+     @keydown.escape.window="if (showRejectClientModal || $wire.showRejectModal) closeRejectClientModal()"
+     class="fixed inset-0 !mt-0 z-[100] flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="modal-title-reject-ol">
+    <div class="bg-white dark:bg-[#0D1527] border border-slate-200 dark:border-[#1D2E54] rounded-2xl max-w-md w-full overflow-hidden shadow-2xl">
+        <div class="px-6 pt-5 pb-4 border-b border-slate-100 dark:border-[#1D2E54] flex items-center justify-between">
+            <div>
+                <h3 class="text-base font-bold text-slate-900 dark:text-white" id="modal-title-reject-ol">Tolak Penawaran</h3>
+                <p class="text-xs text-slate-500 dark:text-[#93A5C9] mt-0.5">{{ $offeringLetter->letter_number }}</p>
+            </div>
+            <button type="button" @click="closeRejectClientModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer">&times;</button>
+        </div>
+
+        <div class="p-6 space-y-3">
+            <p class="text-xs text-slate-500 dark:text-[#93A5C9] leading-relaxed">
+                Mohon berikan alasan penolakan atau catatan negosiasi agar tim HR dapat menindaklanjuti.
+            </p>
+            <textarea x-model="rejectReasonInput" rows="3"
+                class="w-full rounded-xl bg-slate-50 dark:bg-[#14203A] border border-slate-300 dark:border-[#1D2E54] text-slate-900 dark:text-white text-xs p-3 focus:ring-2 focus:ring-rose-500 focus:outline-none resize-none"
+                placeholder="Contoh: Gaji belum sesuai ekspektasi atau sudah menerima tawaran lain..."></textarea>
+            @error('rejectionReason')
+                <p class="text-xs text-rose-500 font-medium">{{ $message }}</p>
+            @enderror
+        </div>
+
+        <div class="px-6 py-4 bg-slate-50 dark:bg-[#14203A]/50 border-t border-slate-200/80 dark:border-[#1D2E54] flex justify-end gap-2">
+            <button type="button" @click="closeRejectClientModal()" :disabled="isSubmittingReject"
+                class="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-300 dark:border-[#1D2E54] bg-white dark:bg-[#0D1527] text-slate-700 dark:text-slate-300 cursor-pointer disabled:opacity-60">
+                Batal
+            </button>
+            <button type="button" @click="submitRejectClientModal()" :disabled="isSubmittingReject"
+                class="px-4 py-2 text-xs font-bold rounded-xl bg-rose-600 hover:bg-rose-500 text-white cursor-pointer disabled:opacity-60"
+                x-text="isSubmittingReject ? 'Mengirim...' : 'Kirim Penolakan'">
+                Kirim Penolakan
+            </button>
+        </div>
+    </div>
+</div>
+</div>

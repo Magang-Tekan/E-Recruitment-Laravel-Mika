@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class InterviewSchedule extends Model
 {
@@ -16,10 +17,23 @@ class InterviewSchedule extends Model
         'location',
         'meeting_link',
         'status',
+        'notes',
+        'confirmation_token',
+        'confirmation_status',
+        'confirmation_channel',
+        'confirmation_notes',
+        'confirmed_at',
+        'email_invitation_sent_at',
+        'whatsapp_invitation_sent_at',
+        'reminder_sent_at',
     ];
 
     protected $casts = [
-        'interview_date' => 'datetime',
+        'interview_date'              => 'datetime',
+        'confirmed_at'                => 'datetime',
+        'email_invitation_sent_at'    => 'datetime',
+        'whatsapp_invitation_sent_at' => 'datetime',
+        'reminder_sent_at'            => 'datetime',
     ];
 
     public function jobApplication()
@@ -90,5 +104,114 @@ class InterviewSchedule extends Model
         }
 
         return 'https://www.google.com/maps/search/?api=1&query=' . urlencode($query);
+    }
+
+    public function ensureConfirmationToken(): string
+    {
+        if (empty($this->confirmation_token)) {
+            $this->confirmation_token = Str::random(48);
+            $this->save();
+        }
+
+        return $this->confirmation_token;
+    }
+
+    public function getConfirmationUrl(string $channel = 'portal', ?string $intent = null): string
+    {
+        $token = $this->ensureConfirmationToken();
+        $params = ['token' => $token, 'channel' => $channel];
+        if ($intent) {
+            $params['intent'] = $intent;
+        }
+
+        return route('interview.confirm.show', $params);
+    }
+
+    public function getConfirmationStatusLabelAttribute(): string
+    {
+        return match ($this->confirmation_status ?? 'pending') {
+            'confirmed'            => 'Hadir',
+            'declined'             => 'Tidak Dapat Hadir',
+            'reschedule_requested' => 'Minta Jadwal Ulang',
+            default                => 'Menunggu Konfirmasi',
+        };
+    }
+
+    public function getConfirmationChannelLabelAttribute(): ?string
+    {
+        return match ($this->confirmation_channel) {
+            'email'    => 'Email',
+            'whatsapp' => 'WhatsApp',
+            'portal'   => 'Portal Pelamar',
+            default    => null,
+        };
+    }
+
+    public function canConfirmAttendance(): bool
+    {
+        if (! in_array($this->status, ['Scheduled', 'Rescheduled'], true)) {
+            return false;
+        }
+
+        if ($this->interview_date && $this->interview_date->copy()->addHours(4)->isPast()) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Record candidate attendance confirmation and append an audit trail entry.
+     */
+    public function recordAttendanceConfirmation(
+        string $decision,
+        string $channel = 'portal',
+        ?string $notes = null,
+        ?int $actorId = null
+    ): void {
+        $cleanNotes = $notes !== null ? trim($notes) : null;
+        if ($cleanNotes === '') {
+            $cleanNotes = null;
+        }
+
+        $updates = [
+            'confirmation_status'  => $decision,
+            'confirmation_channel' => $channel,
+            'confirmation_notes'   => $decision === 'confirmed' ? null : $cleanNotes,
+            'confirmed_at'         => now(),
+        ];
+
+        if ($channel === 'whatsapp' && ! $this->whatsapp_invitation_sent_at) {
+            $updates['whatsapp_invitation_sent_at'] = now();
+        }
+
+        $this->update($updates);
+
+        if ($this->jobApplication) {
+            $channelText = $this->confirmation_channel_label ?? ucfirst($channel);
+            $statusText = match ($decision) {
+                'confirmed'            => 'Kandidat mengonfirmasi HADIR wawancara',
+                'declined'             => 'Kandidat menyatakan TIDAK DAPAT HADIR wawancara',
+                'reschedule_requested' => 'Kandidat mengajukan JADWAL ULANG wawancara',
+                default                => 'Konfirmasi kehadiran diperbarui',
+            };
+
+            $historyNote = "[Konfirmasi Wawancara via {$channelText}] {$statusText}."
+                . ($cleanNotes ? " Alasan/Catatan: {$cleanNotes}" : '');
+
+            $changedBy = $actorId
+                ?? $this->jobApplication->applicantProfile?->user_id
+                ?? $this->users_id;
+
+            if ($changedBy) {
+                ApplicationStatusHistory::create([
+                    'job_applications_id' => $this->jobApplication->id,
+                    'status'              => $this->jobApplication->status,
+                    'notes'               => $historyNote,
+                    'changed_by'          => $changedBy,
+                    'changed_at'          => now(),
+                ]);
+            }
+        }
     }
 }

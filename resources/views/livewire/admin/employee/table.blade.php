@@ -216,12 +216,13 @@
                                         }
                                     @endphp
                                     @if ($empPhotoUrl)
-                                        <img src="{{ $empPhotoUrl }}" alt="{{ $emp->full_name ?? ($emp->user?->name ?? 'Karyawan') }}" class="w-9 h-9 rounded-full object-cover border border-slate-200 dark:border-[#1D2E54] shadow-2xs shrink-0">
-                                    @else
-                                        <div class="w-9 h-9 rounded-full bg-slate-100 dark:bg-[#14203A] border border-slate-200 dark:border-[#1D2E54] text-slate-800 dark:text-[#93F514] font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs">
-                                            {{ strtoupper(substr($emp->full_name ?? ($emp->user?->name ?? 'K'), 0, 2)) }}
-                                        </div>
+                                        <img src="{{ $empPhotoUrl }}" alt="{{ $emp->full_name ?? ($emp->user?->name ?? 'Karyawan') }}" referrerpolicy="no-referrer"
+                                            class="w-9 h-9 rounded-full object-cover border border-slate-200 dark:border-[#1D2E54] shadow-2xs shrink-0"
+                                            onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
                                     @endif
+                                    <div class="{{ $empPhotoUrl ? 'hidden' : 'flex' }} w-9 h-9 rounded-full bg-slate-100 dark:bg-[#14203A] border border-slate-200 dark:border-[#1D2E54] text-slate-800 dark:text-[#93F514] font-bold text-xs items-center justify-center shrink-0 shadow-2xs">
+                                        {{ strtoupper(substr($emp->full_name ?? ($emp->user?->name ?? 'K'), 0, 2)) }}
+                                    </div>
                                     <div class="min-w-0">
                                         <div class="font-bold text-gray-900 dark:text-white text-sm truncate">
                                             {{ $emp->full_name ?? ($emp->user?->name ?? '-') }}
@@ -393,21 +394,8 @@
                                          </button>
                                      @endif
 
-                                     <button wire:click="openEdit({{ $emp->id }})" 
-                                             class="p-1.5 rounded-lg text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-gray-100 dark:hover:bg-slate-700 transition" 
-                                             title="Edit Data / Status Pegawai">
-                                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                         </svg>
-                                     </button>
-
-                                     <button wire:click="openDeleteModal({{ $emp->id }})" 
-                                             class="p-1.5 rounded-lg text-gray-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-gray-100 dark:hover:bg-slate-700 transition" 
-                                             title="Hapus Pegawai">
-                                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                         </svg>
-                                     </button>
+                                     <x-admin.action-icon type="edit" wire:click="openEdit({{ $emp->id }})" title="Edit Data / Status Pegawai" />
+                                     <x-admin.action-icon type="delete" wire:click="openDeleteModal({{ $emp->id }})" title="Hapus Pegawai" />
                                 </div>
                             </td>
                         </tr>
@@ -478,12 +466,13 @@
                             <!-- Identitas -->
                             <div class="flex items-start gap-3 min-w-0">
                                 @if ($cardPhotoUrl)
-                                    <img src="{{ $cardPhotoUrl }}" alt="{{ $cardName }}" class="w-10 h-10 rounded-full object-cover border border-slate-200 dark:border-[#1D2E54] shadow-2xs shrink-0">
-                                @else
-                                    <div class="w-10 h-10 rounded-full bg-slate-100 dark:bg-[#14203A] border border-slate-200 dark:border-[#1D2E54] text-slate-800 dark:text-[#93F514] font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs">
-                                        {{ strtoupper(substr($cardName, 0, 2)) }}
-                                    </div>
+                                    <img src="{{ $cardPhotoUrl }}" alt="{{ $cardName }}" referrerpolicy="no-referrer"
+                                        class="w-10 h-10 rounded-full object-cover border border-slate-200 dark:border-[#1D2E54] shadow-2xs shrink-0"
+                                        onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
                                 @endif
+                                <div class="{{ $cardPhotoUrl ? 'hidden' : 'flex' }} w-10 h-10 rounded-full bg-slate-100 dark:bg-[#14203A] border border-slate-200 dark:border-[#1D2E54] text-slate-800 dark:text-[#93F514] font-bold text-xs items-center justify-center shrink-0 shadow-2xs">
+                                    {{ strtoupper(substr($cardName, 0, 2)) }}
+                                </div>
                                 <div class="min-w-0 flex-1">
                                     <div class="flex items-start justify-between gap-2">
                                         <div class="font-bold text-gray-900 dark:text-white text-sm break-words leading-snug">{{ $cardName }}</div>
@@ -570,18 +559,8 @@
                                             </svg>
                                         </button>
                                     @endif
-                                    <button wire:click="openEdit({{ $emp->id }})" aria-label="Edit data karyawan" title="Edit Data / Status Pegawai"
-                                        class="p-2 rounded-lg text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-gray-100 dark:hover:bg-slate-700 active:scale-95 transition">
-                                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                        </svg>
-                                    </button>
-                                    <button wire:click="openDeleteModal({{ $emp->id }})" aria-label="Hapus karyawan" title="Hapus Pegawai"
-                                        class="p-2 rounded-lg text-gray-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-gray-100 dark:hover:bg-slate-700 active:scale-95 transition">
-                                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                        </svg>
-                                    </button>
+                                    <x-admin.action-icon type="edit" wire:click="openEdit({{ $emp->id }})" aria-label="Edit data karyawan" title="Edit Data / Status Pegawai" class="active:scale-95" />
+                                    <x-admin.action-icon type="delete" wire:click="openDeleteModal({{ $emp->id }})" aria-label="Hapus karyawan" title="Hapus Pegawai" class="active:scale-95" />
                                 </div>
                             </div>
                         </div>
