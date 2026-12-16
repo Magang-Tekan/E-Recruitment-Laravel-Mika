@@ -85,6 +85,53 @@
         'Rejected': 'Terima kasih atas partisipasi Anda. Saat ini kualifikasi Anda belum sesuai dengan kriteria yang kami butuhkan. Tetap semangat dan sukses untuk kesempatan berikutnya.',
         'Submitted': 'Lamaran Anda telah kami terima dan sedang dalam proses seleksi berkas oleh tim rekruter.'
     },
+    masterTemplates: @js($messageTemplates ?? []),
+    selectedTemplateId: null,
+    formatTemplateBody(body) {
+        const name = this.statusData.applicant_name || 'Pelamar';
+        const job = this.statusData.job_title || 'Posisi';
+        const days = Math.max(1, Number(this.statusData.job_test_deadline_days || this.defaultGlobalDeadlineDays || 1));
+        return (body || '')
+            .replaceAll('{name}', name)
+            .replaceAll('{job}', job)
+            .replaceAll('{days}', String(days));
+    },
+    getTargetStatusKey() {
+        if (this.statusData.approval_mode === 'direct') {
+            return this.statusData.status;
+        }
+        if (this.statusData.decision === 'rejected') {
+            return 'Rejected';
+        }
+        if (this.statusData.decision === 'override_reviewed') {
+            return 'Reviewed';
+        }
+        if (this.statusData.decision === 'override_shortlisted') {
+            return 'Shortlisted';
+        }
+        if (this.statusData.decision === 'override_accepted') {
+            return 'Accepted';
+        }
+        if (this.statusData.approval_mode === 'admin_review') {
+            return (this.statusData.recruiter_approval === 'approved') ? 'Reviewed' : 'Partial Approved';
+        }
+        if (this.statusData.approval_mode === 'test_admin_review' && this.statusData.test_recruiter_approval === 'approved') {
+            return 'Shortlisted';
+        }
+        if (this.statusData.approval_mode === 'interview_admin_review' && this.statusData.interview_recruiter_approval === 'approved') {
+            return 'Accepted';
+        }
+        return this.statusData.status;
+    },
+    getTemplatesForCurrentTarget() {
+        const key = this.getTargetStatusKey();
+        return Array.isArray(this.masterTemplates[key]) ? this.masterTemplates[key] : [];
+    },
+    applyMasterTemplate(tpl) {
+        if (!tpl) return;
+        this.selectedTemplateId = tpl.id;
+        this.statusData.notes = this.formatTemplateBody(tpl.body);
+    },
     statusData: {
         id: '',
         applicant_name: '',
@@ -301,6 +348,7 @@
             decision: defaultDecision,
             send_email: true
         };
+        this.selectedTemplateId = null;
         this.showStatusModal = true;
     },
     isAcceptedAction() {
@@ -329,28 +377,13 @@
         if (statusKey && this.statusData.approval_mode === 'direct') {
             this.statusData.status = statusKey;
         }
-        let target = statusKey;
-        if (!target) {
-            if (this.statusData.approval_mode === 'direct') {
-                target = this.statusData.status;
-            } else if (this.statusData.decision === 'rejected') {
-                target = 'Rejected';
-            } else if (this.statusData.decision === 'override_reviewed') {
-                target = 'Reviewed';
-            } else if (this.statusData.decision === 'override_shortlisted') {
-                target = 'Shortlisted';
-            } else if (this.statusData.decision === 'override_accepted') {
-                target = 'Accepted';
-            } else if (this.statusData.approval_mode === 'admin_review') {
-                target = (this.statusData.recruiter_approval === 'approved') ? 'Reviewed' : 'Partial Approved';
-            } else if (this.statusData.approval_mode === 'test_admin_review' && this.statusData.test_recruiter_approval === 'approved') {
-                target = 'Shortlisted';
-            } else if (this.statusData.approval_mode === 'interview_admin_review' && this.statusData.interview_recruiter_approval === 'approved') {
-                target = 'Accepted';
-            } else {
-                target = this.statusData.status;
-            }
+        const target = statusKey || this.getTargetStatusKey();
+        const masterList = Array.isArray(this.masterTemplates[target]) ? this.masterTemplates[target] : [];
+        if (masterList.length > 0) {
+            this.applyMasterTemplate(masterList[0]);
+            return;
         }
+        this.selectedTemplateId = null;
         if (target === 'Reviewed') {
             this.statusData.notes = this.reviewedTemplateForDays(this.statusData.job_test_deadline_days);
         } else if (this.statusTemplates[target]) {
@@ -2386,6 +2419,33 @@
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                     </svg>
                                     <span>Hak Akses Penuh Admin: Pesan untuk pelamar di bawah otomatis diselaraskan dengan status yang dipilih.</span>
+                                </div>
+                            </div>
+
+                            <!-- Master Message Template Variations Picker -->
+                            <div x-show="getTemplatesForCurrentTarget().length > 0" class="p-3 rounded-xl bg-slate-50/90 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 space-y-2">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                                        Pilih Variasi Template Pesan (<span x-text="getTemplatesForCurrentTarget().length"></span>):
+                                    </span>
+                                    @if ($isAdmin)
+                                        <a href="{{ route('admin.message_template') }}" target="_blank" class="text-[10.5px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
+                                            Kelola Master Template
+                                        </a>
+                                    @endif
+                                </div>
+                                <div class="flex flex-wrap gap-1.5">
+                                    <template x-for="tpl in getTemplatesForCurrentTarget()" :key="tpl.id">
+                                        <button type="button"
+                                                @click="applyMasterTemplate(tpl)"
+                                                :title="formatTemplateBody(tpl.body)"
+                                                :class="selectedTemplateId === tpl.id
+                                                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs font-bold'
+                                                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-indigo-400 font-medium'"
+                                                class="px-2.5 py-1 rounded-lg border text-[11px] transition cursor-pointer">
+                                            <span x-text="tpl.title"></span>
+                                        </button>
+                                    </template>
                                 </div>
                             </div>
 

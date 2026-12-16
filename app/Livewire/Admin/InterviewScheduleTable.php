@@ -8,6 +8,7 @@ use App\Models\InterviewSchedule;
 use App\Models\JobApplication;
 use App\Models\Company;
 use App\Models\Job;
+use App\Models\MessageTemplate;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -322,6 +323,7 @@ class InterviewScheduleTable extends Component
             'assignedJobsCount'     => ($isDesignatedRecruiter && $user) ? Job::where($jobScopeCallback)->count() : 0,
             'isAdmin'               => $isAdmin,
             'isRecruiter'           => !$isAdmin,
+            'messageTemplates'      => $isAdmin ? MessageTemplate::groupedActiveTemplates() : [],
         ]);
     }
 }

@@ -253,6 +253,9 @@ Route::middleware(['auth', 'verified', RoleMiddleware::class.':admin'])
             Route::put('degrees/{id}', [DegreeController::class, 'update'])->name('degree.update');
             Route::delete('degrees/{id}', [DegreeController::class, 'destroy'])->name('degree.destroy');
 
+            // Data Master Template Pesan Status Pelamar
+            Route::view('message-templates', 'livewire.admin.message-template.index')->name('message_template');
+
             // Data Master Test Category / Kategori Soal
             Route::view('test-categories', 'livewire.admin.test-category.index')->name('test_category');
             Route::post('test-categories', [TestCategoryController::class, 'store'])->name('test_category.store');

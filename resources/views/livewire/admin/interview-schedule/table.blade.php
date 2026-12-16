@@ -187,6 +187,7 @@
         this.completeData.score = '';
         this.completeData.notes = '';
         this.completeData.send_email = true;
+        this.selectedCompleteTemplateId = null;
 
         const app = schedule.job_application || {};
         this.completeData.interview_recruiter_approval = app.interview_recruiter_approval || 'pending';
@@ -221,6 +222,29 @@
         navigator.clipboard.writeText(text).then(() => {
             alert('Link meeting berhasil disalin ke clipboard!');
         });
+    },
+    masterMessageTemplates: @js($messageTemplates ?? []),
+    selectedCompleteTemplateId: null,
+    getCompleteTargetStatus() {
+        const d = this.completeData.application_decision;
+        if (d === 'Rejected') return 'Rejected';
+        if (d === 'Interview') return 'Interview';
+        if (d === 'admin_override_accepted' || (d === 'admin_approved' && this.completeData.interview_recruiter_approval === 'approved')) {
+            return 'Accepted';
+        }
+        return '';
+    },
+    getCompleteTemplates() {
+        const key = this.getCompleteTargetStatus();
+        return key && Array.isArray(this.masterMessageTemplates[key]) ? this.masterMessageTemplates[key] : [];
+    },
+    applyCompleteTemplate(tpl) {
+        if (!tpl) return;
+        this.selectedCompleteTemplateId = tpl.id;
+        this.completeData.notes = (tpl.body || '')
+            .replaceAll('{name}', this.completeData.applicant_name || 'Kandidat')
+            .replaceAll('{job}', this.completeData.job_title || 'Posisi')
+            .replaceAll('{days}', '1');
     }
 }" class="space-y-6">
 
@@ -1920,10 +1944,26 @@
                             </div>
 
                             <!-- Catatan Evaluasi Wawancara (2 col) -->
-                            <div class="sm:col-span-2">
-                                <label for="complete_notes" class="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1">
-                                    Catatan Evaluasi <span class="text-gray-400 font-normal">(Opsional)</span>
+                            <div class="sm:col-span-2 space-y-2">
+                                <label for="complete_notes" class="block text-xs font-semibold text-gray-700 dark:text-slate-300">
+                                    Catatan Evaluasi / Pesan Email <span class="text-gray-400 font-normal">(Opsional)</span>
                                 </label>
+                                @if ($isAdmin)
+                                    <div x-show="getCompleteTemplates().length > 0" class="flex flex-wrap items-center gap-1.5">
+                                        <span class="text-[10.5px] font-semibold text-gray-500 dark:text-slate-400">Template:</span>
+                                        <template x-for="tpl in getCompleteTemplates()" :key="tpl.id">
+                                            <button type="button"
+                                                    @click="applyCompleteTemplate(tpl)"
+                                                    :title="tpl.body"
+                                                    :class="selectedCompleteTemplateId === tpl.id
+                                                        ? 'bg-indigo-600 text-white border-indigo-600 font-bold'
+                                                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-indigo-400 font-medium'"
+                                                    class="px-2 py-0.5 rounded-md border text-[10.5px] transition cursor-pointer">
+                                                <span x-text="tpl.title"></span>
+                                            </button>
+                                        </template>
+                                    </div>
+                                @endif
                                 <textarea name="notes" id="complete_notes" rows="2" x-model="completeData.notes" placeholder="Catatan kompetensi, komunikasi, atau pertimbangan offering..." class="w-full px-3 py-2 text-xs rounded-xl bg-gray-50/70 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-gray-200 focus:ring-2 focus:ring-indigo-500 focus:outline-none transition"></textarea>
                             </div>
                         </div>

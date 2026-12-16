@@ -7,6 +7,7 @@ use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 use App\Models\JobApplication;
+use App\Models\MessageTemplate;
 use App\Models\Company;
 use App\Models\Job;
 use App\Models\Degree;
@@ -514,6 +515,7 @@ class ApplicantTable extends Component
             'selectedColumns'       => $this->selectedColumns,
             'sortField'             => $this->sortField,
             'sortDirection'         => $this->sortDirection,
+            'messageTemplates'      => MessageTemplate::groupedActiveTemplates(),
         ]);
     }
 }

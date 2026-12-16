@@ -206,6 +206,15 @@
                                     Passkey Karyawan
                                 </a>
                             </x-sidebar.nested-nav-link>
+
+                            <x-sidebar.single-nav-link :href="route('admin.message_template')" :active="request()->routeIs('admin.message_template*')" title="Data Master Template Pesan Pelamar">
+                                <x-slot:icon>
+                                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+                                    </svg>
+                                </x-slot:icon>
+                                Template Pesan
+                            </x-sidebar.single-nav-link>
                         </div>
                     </div>
                 @endif
