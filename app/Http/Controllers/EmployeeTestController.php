@@ -24,6 +24,8 @@ class EmployeeTestController extends Controller
             'total_questions' => 'required|integer|min:1',
             'is_random' => 'nullable|boolean',
             'is_active' => 'nullable|boolean',
+            'require_session_token' => 'nullable|boolean',
+            'session_token_ttl_minutes' => 'nullable|integer|in:10,15',
             'enabled_packages' => 'nullable|array',
             'enabled_packages.*' => 'integer|in:1,2,3,4',
             'selected_questions' => 'nullable|array',
@@ -67,6 +69,10 @@ class EmployeeTestController extends Controller
                 'total_questions' => $totalQuestions,
                 'is_random' => $request->boolean('is_random'),
                 'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
+                'require_session_token' => $request->boolean('require_session_token'),
+                'session_token_ttl_minutes' => in_array((int) $request->input('session_token_ttl_minutes', 15), [10, 15], true)
+                    ? (int) $request->input('session_token_ttl_minutes', 15)
+                    : 15,
                 'enabled_packages' => $enabledPackages,
             ]);
 
@@ -112,6 +118,8 @@ class EmployeeTestController extends Controller
             'total_questions' => 'required|integer|min:1',
             'is_random' => 'nullable|boolean',
             'is_active' => 'nullable|boolean',
+            'require_session_token' => 'nullable|boolean',
+            'session_token_ttl_minutes' => 'nullable|integer|in:10,15',
             'enabled_packages' => 'nullable|array',
             'enabled_packages.*' => 'integer|in:1,2,3,4',
             'selected_questions' => 'nullable|array',
@@ -146,6 +154,11 @@ class EmployeeTestController extends Controller
             }
             $primaryDepartmentId = !empty($departmentIds) ? $departmentIds[0] : null;
 
+            $requireToken = $request->boolean('require_session_token');
+            $ttlMinutes = in_array((int) $request->input('session_token_ttl_minutes', 15), [10, 15], true)
+                ? (int) $request->input('session_token_ttl_minutes', 15)
+                : 15;
+
             $test->update([
                 'department_id' => $primaryDepartmentId,
                 'target_employee_type' => $request->filled('target_employee_type') ? $request->target_employee_type : 'all',
@@ -156,6 +169,10 @@ class EmployeeTestController extends Controller
                 'total_questions' => $totalQuestions,
                 'is_random' => $request->boolean('is_random'),
                 'is_active' => $request->has('is_active') ? $request->boolean('is_active') : $test->is_active,
+                'require_session_token' => $requireToken,
+                'session_token_ttl_minutes' => $ttlMinutes,
+                'session_token' => $requireToken ? $test->session_token : null,
+                'session_token_expires_at' => $requireToken ? $test->session_token_expires_at : null,
                 'enabled_packages' => $isFat ? ($request->boolean('enabled_packages_submitted') ? $enabledPackages : $test->enabled_packages) : null,
             ]);
 

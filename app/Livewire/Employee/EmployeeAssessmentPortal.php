@@ -5,6 +5,7 @@ namespace App\Livewire\Employee;
 use Livewire\Component;
 use App\Models\Test;
 use App\Models\TestAttempt;
+use App\Models\EmployeeTestAccess;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\On;
 
@@ -61,12 +62,18 @@ class EmployeeAssessmentPortal extends Component
         // Buat map test_id -> attempt terakhir untuk mengecek status pengerjaan masing-masing tes
         $attemptsByTestId = $attempts->keyBy('test_id');
 
+        // Ambil status akses / kehadiran per tes milik user ini
+        $accessByTestId = EmployeeTestAccess::where('user_id', $user->id)
+            ->get()
+            ->keyBy('test_id');
+
         return view('livewire.employee.assessment-portal', [
             'user' => $user,
             'employeeProfile' => $employeeProfile,
             'tests' => $tests,
             'attempts' => $attempts,
             'attemptsByTestId' => $attemptsByTestId,
+            'accessByTestId' => $accessByTestId,
         ]);
     }
 }

@@ -1356,6 +1356,27 @@ tab/jendela, atau mengambil tangkapan layar (PrintScreen/Snipping Tool) dihitung
                 </ul>
             </div>
 
+            @if ($test->require_session_token)
+                <div class="p-4 sm:p-5 rounded-2xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/70 space-y-2.5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                            <label for="sessionTokenInput" class="block text-xs font-bold text-indigo-900 dark:text-indigo-200">
+                                Token Sesi Pengawas (Wajib Diisi di Awal Sesi) <span class="text-rose-500">*</span>
+                            </label>
+                            <p class="text-[11px] text-indigo-700/80 dark:text-indigo-300/80">
+                                Masukkan kode token yang diberikan oleh pengawas di kantor. Token hanya diperlukan sekali saat memulai ujian.
+                            </p>
+                        </div>
+                        <input type="text" id="sessionTokenInput" wire:model.defer="sessionTokenInput"
+                            placeholder="Contoh: A7K9M2" maxlength="12"
+                            class="w-full sm:w-48 px-3.5 py-2 text-sm font-mono font-bold uppercase tracking-widest rounded-xl bg-white dark:bg-gray-900 border border-indigo-300 dark:border-indigo-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    </div>
+                    @error('sessionTokenInput')
+                        <p class="text-xs font-semibold text-rose-600 dark:text-rose-400">{{ $message }}</p>
+                    @enderror
+                </div>
+            @endif
+
             <div class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-gray-100 dark:border-gray-700">
                 <a href="{{ route('employee.dashboard') }}"
                     class="px-4 py-2 text-xs font-medium text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition">
@@ -1369,6 +1390,7 @@ tab/jendela, atau mengambil tangkapan layar (PrintScreen/Snipping Tool) dihitung
                     @endif
                     <button type="button"
                         @click="if ({{ $this->isFatTest() ? 'true' : 'false' }} && !selectedPkg) return; startGracePeriod(2); requestFullscreen()"
+                        @token-validation-failed.window="if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); }"
                         wire:click="startTest(selectedPkg)"
                         wire:loading.attr="disabled"
                         wire:target="startTest"

@@ -7,6 +7,7 @@ use Livewire\WithFileUploads;
 use App\Models\Test;
 use App\Models\TestAttempt;
 use App\Models\TestAnswer;
+use App\Models\EmployeeTestAccess;
 use App\Models\QuestionBank;
 use App\Models\DiscTestResult;
 use App\Models\PapiTestResult;
@@ -43,6 +44,9 @@ class EmployeeOnlineTest extends Component
 
     // Modal Konfirmasi Selesai Ujian
     public $showConfirmModal = false;
+
+    // Token Sesi Pengawas (wajib di awal sesi jika require_session_token = true)
+    public $sessionTokenInput = '';
 
     public function isFatTest(): bool
     {
@@ -145,6 +149,25 @@ class EmployeeOnlineTest extends Component
 
     // Pengaman navigasi (anti klik ganda yang membuat soal melompat)
 
+    protected function checkEmployeeAccess($user, ?TestAttempt $existingAttempt = null): ?string
+    {
+        if ($existingAttempt && in_array($existingAttempt->status, ['completed', 'passed', 'failed'], true)) {
+            return null;
+        }
+
+        $access = EmployeeTestAccess::where('test_id', $this->test->id)
+            ->where('user_id', $user->id)
+            ->first();
+
+        if ($access && $access->is_blocked) {
+            return $access->block_reason
+                ? 'Akses tes Anda dinonaktifkan: ' . $access->block_reason
+                : 'Akses tes Anda sedang dinonaktifkan oleh HR/Admin.';
+        }
+
+        return null;
+    }
+
     public function mount($testId)
     {
         $user = Auth::user();
@@ -183,6 +206,11 @@ class EmployeeOnlineTest extends Component
 
         if (!$existingAttempt && $this->test->is_active === false) {
             session()->flash('error', 'Paket asesmen ini sedang dinonaktifkan oleh HR/Admin.');
+            return redirect()->route('employee.dashboard');
+        }
+
+        if ($blockMessage = $this->checkEmployeeAccess($user, $existingAttempt)) {
+            session()->flash('error', $blockMessage);
             return redirect()->route('employee.dashboard');
         }
 
@@ -315,6 +343,35 @@ class EmployeeOnlineTest extends Component
                 DB::rollBack();
                 session()->flash('error', 'Paket asesmen ini sedang dinonaktifkan oleh HR/Admin.');
                 return redirect()->route('employee.dashboard');
+            }
+
+            if ($blockMessage = $this->checkEmployeeAccess($user, null)) {
+                DB::rollBack();
+                session()->flash('error', $blockMessage);
+                return redirect()->route('employee.dashboard');
+            }
+
+            if ($this->test->require_session_token) {
+                if (trim((string) $this->sessionTokenInput) === '') {
+                    DB::rollBack();
+                    $this->addError('sessionTokenInput', 'Token sesi pengawas wajib diisi.');
+                    $this->dispatch('token-validation-failed');
+                    return;
+                }
+
+                if (! $this->test->hasValidSessionToken()) {
+                    DB::rollBack();
+                    $this->addError('sessionTokenInput', 'Token sesi belum diterbitkan atau sudah kadaluarsa. Minta token baru ke pengawas.');
+                    $this->dispatch('token-validation-failed');
+                    return;
+                }
+
+                if (! $this->test->verifySessionToken($this->sessionTokenInput)) {
+                    DB::rollBack();
+                    $this->addError('sessionTokenInput', 'Token sesi tidak valid.');
+                    $this->dispatch('token-validation-failed');
+                    return;
+                }
             }
 
             TestAttempt::where('user_id', $user->id)

@@ -214,6 +214,11 @@
                                             </svg>
                                             Sudah Dikerjakan
                                         </span>
+                                    @elseif (($accessByTestId[$test->id] ?? null)?->is_blocked)
+                                        <span
+                                            class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60">
+                                            Terkunci
+                                        </span>
                                     @elseif ($isInProgress)
                                         <span
                                             class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 animate-pulse">
@@ -227,9 +232,16 @@
                                     @endif
                                 </div>
 
-                                <h4 class="text-base font-bold text-gray-900 dark:text-white mb-3 leading-snug">
+                                <h4 class="text-base font-bold text-gray-900 dark:text-white mb-2 leading-snug">
                                     {{ $test->title }}
                                 </h4>
+                                @if ($test->require_session_token && !$isCompleted && !$isInProgress)
+                                    <div class="mb-3">
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/80">
+                                            Wajib Token Pengawas (Di Kantor)
+                                        </span>
+                                    </div>
+                                @endif
 
                                 <div
                                     class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs mb-4 py-2.5 px-3 rounded-xl bg-gray-50 dark:bg-[#14203A] border border-gray-200 dark:border-[#1D2E54]">
@@ -290,6 +302,19 @@
                                                     class="text-gray-900 dark:text-white font-bold">{{ $attempt->total_score ?? '-' }}</strong>
                                             </span>
                                         @endif
+                                    </div>
+                                @elseif (($accessByTestId[$test->id] ?? null)?->is_blocked)
+                                    @php $empAccess = $accessByTestId[$test->id]; @endphp
+                                    <div class="space-y-2">
+                                        @if ($empAccess->block_reason)
+                                            <p class="text-[11px] text-rose-600 dark:text-rose-400 font-medium">
+                                                {{ $empAccess->block_reason }}
+                                            </p>
+                                        @endif
+                                        <button type="button" disabled
+                                            class="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gray-100 dark:bg-slate-800 text-gray-500 dark:text-slate-400 font-bold text-sm border border-gray-200 dark:border-slate-700 cursor-not-allowed">
+                                            Terkunci &mdash; Hubungi HR / Pengawas
+                                        </button>
                                     </div>
                                 @elseif ($isInProgress)
                                     <a href="{{ route('employee.test', $test->id) }}"

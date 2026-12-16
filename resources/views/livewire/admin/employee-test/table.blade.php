@@ -14,11 +14,13 @@
     createEnabledPackages: {{ json_encode(array_map('strval', old('enabled_packages', ['1', '2', '3', '4']))) }},
     createSelectedQuestions: [],
     createTargetScope: '{{ old('target_scope', old('department_ids') ? 'specific' : 'all') }}',
+    createSelectedCompany: '',
     createSelectedDepartments: {{ json_encode(array_map('strval', old('department_ids', []))) }},
 
     editData: {
         id: '{{ old('id', '') }}',
         target_scope: 'all',
+        selected_company: '',
         department_ids: [],
         target_employee_type: '{{ old('target_employee_type', 'all') }}',
         category_id: '{{ old('category_id', '') }}',
@@ -28,6 +30,8 @@
         total_questions: '{{ old('total_questions', '10') }}',
         is_random: {{ old('is_random') ? 'true' : 'false' }},
         is_active: {{ old('is_active', '1') ? 'true' : 'false' }},
+        require_session_token: {{ old('require_session_token') ? 'true' : 'false' }},
+        session_token_ttl_minutes: '{{ old('session_token_ttl_minutes', '15') }}',
         enabled_packages: {{ json_encode(array_map('strval', old('enabled_packages', ['1', '2', '3', '4']))) }},
         selected_questions: []
     },
@@ -54,6 +58,7 @@
     },
 
     categoriesMap: {{ json_encode($categories->pluck('name', 'id')) }},
+    testsById: {{ json_encode($testsById) }},
     isDiscCategory(catId) {
         let name = this.categoriesMap[catId] || '';
         return name.toLowerCase().includes('disc');
@@ -66,7 +71,9 @@
         return this.isFatCategory(catId) || String(title || '').toLowerCase().includes('fat');
     },
 
-    openEditModal(test) {
+    openEditModal(id) {
+        let test = this.testsById[id];
+        if (!test) return;
         let qIds = [];
         if (test.questions) {
             qIds = test.questions.map(q => q.id.toString());
@@ -89,6 +96,7 @@
         this.editData = {
             id: test.id,
             target_scope: deptIds.length > 0 ? 'specific' : 'all',
+            selected_company: '',
             department_ids: deptIds,
             target_employee_type: test.target_employee_type || 'all',
             category_id: test.category_id,
@@ -98,13 +106,17 @@
             total_questions: tQuestions,
             is_random: Boolean(test.is_random),
             is_active: test.is_active !== false,
+            require_session_token: Boolean(test.require_session_token),
+            session_token_ttl_minutes: String(test.session_token_ttl_minutes || 15),
             enabled_packages: enabledPkgs,
             selected_questions: qIds
         };
         this.showEditModal = true;
     },
 
-    openDeleteModal(test) {
+    openDeleteModal(id) {
+        let test = this.testsById[id];
+        if (!test) return;
         this.deleteData = {
             id: test.id,
             title: test.title,
@@ -114,7 +126,9 @@
         this.showDeleteModal = true;
     },
 
-    openDetailModal(test) {
+    openDetailModal(id) {
+        let test = this.testsById[id];
+        if (!test) return;
         let depts = test.departments || [];
         if (depts.length === 0 && test.department) {
             depts = [test.department];
@@ -214,7 +228,7 @@
                 <p class="text-xs text-gray-500 dark:text-slate-400 mt-0.5">Atur durasi, KKM, jumlah soal, opsi acak, dan rakit pertanyaan tes untuk karyawan tetap, kontrak, magang.</p>
             </div>
 
-            <button type="button" @click="showCreateModal = true" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20 dark:bg-[#93F514] dark:hover:bg-[#82dc12] dark:text-black dark:shadow-[#93F514]/20 text-xs font-bold transition active:scale-95 shrink-0 cursor-pointer">
+            <button type="button" @click="showCreateModal = true" wire:click="loadQuestionBank" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20 dark:bg-[#93F514] dark:hover:bg-[#82dc12] dark:text-black dark:shadow-[#93F514]/20 text-xs font-bold transition active:scale-95 shrink-0 cursor-pointer">
                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
                 </svg>
@@ -371,7 +385,7 @@
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-slate-800/60 text-gray-700 dark:text-slate-300">
                     @forelse ($tests as $index => $t)
-                        <tr class="hover:bg-gray-50/80 dark:hover:bg-slate-800/40 transition-colors {{ $t->is_active === false ? 'bg-gray-50/40 dark:bg-slate-900/40' : '' }}">
+                        <tr wire:key="test-row-{{ $t->id }}" class="hover:bg-gray-50/80 dark:hover:bg-slate-800/40 transition-colors {{ $t->is_active === false ? 'bg-gray-50/40 dark:bg-slate-900/40' : '' }}">
                             <td class="px-2.5 py-3 text-center font-medium text-gray-500 dark:text-slate-400">
                                 {{ $tests->firstItem() + $index }}
                             </td>
@@ -389,11 +403,24 @@
                                                 {{ $t->is_active !== false ? 'Aktif' : 'Nonaktif' }}
                                             </span>
                                         </div>
-                                        <div class="text-[11px] text-gray-400 font-normal mt-0.5 whitespace-nowrap">
-                                            {{ $t->attempts_count }} Percobaan
+                                        <div class="text-[11px] text-gray-400 font-normal mt-0.5 flex items-center gap-1.5 flex-wrap">
+                                            <span>{{ $t->attempts_count }} Percobaan</span>
                                             @if ($t->isFatTest())
                                                 @php $pkgIds = $t->enabled_packages ?: [1, 2, 3, 4]; @endphp
                                                 &middot; <span class="text-amber-600 dark:text-amber-400 font-semibold">FAT: {{ count($pkgIds) === 4 ? 'Semua Paket' : 'P' . implode(', P', $pkgIds) }}</span>
+                                            @endif
+                                            @if ($t->require_session_token)
+                                                &middot;
+                                                @if ($t->hasValidSessionToken())
+                                                    <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-semibold border border-indigo-200/80 dark:border-indigo-800/80">
+                                                        Token: {{ $t->session_token }}
+                                                    </span>
+                                                @else
+                                                    <span class="text-indigo-600 dark:text-indigo-400 font-semibold">Wajib Token</span>
+                                                @endif
+                                            @endif
+                                            @if (($t->blocked_employees_count ?? 0) > 0)
+                                                &middot; <span class="text-rose-600 dark:text-rose-400 font-semibold">{{ $t->blocked_employees_count }} Dinonaktifkan</span>
                                             @endif
                                         </div>
                                     </div>
@@ -413,25 +440,24 @@
                                             $deptCount = $t->departments->count();
                                         @endphp
                                         @if ($deptCount > 0)
-                                            <div class="flex flex-wrap items-center gap-1">
+                                            <div class="flex flex-col gap-1 w-[165px]">
                                                 @foreach ($t->departments->take(2) as $d)
-                                                    <span class="inline-block max-w-[165px] truncate px-2 py-0.5 rounded-lg text-[10.5px] font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/80" title="{{ $d->name }} {{ $d->company ? '('.$d->company->name.')' : '' }}">
+                                                    <span class="block w-full truncate px-2 py-0.5 rounded-lg text-[10.5px] font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/80" title="{{ $d->name }} {{ $d->company ? '('.$d->company->name.')' : '' }}">
                                                         {{ $d->name }}
                                                     </span>
                                                 @endforeach
                                                 @if ($deptCount > 2)
-                                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded-lg text-[10px] font-bold bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 border border-gray-200 dark:border-slate-700 whitespace-nowrap" title="{{ $t->departments->pluck('name')->implode(', ') }}">
+                                                    <span class="inline-flex w-fit items-center px-1.5 py-0.5 rounded-lg text-[10px] font-bold bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 border border-gray-200 dark:border-slate-700 whitespace-nowrap" title="{{ $t->departments->pluck('name')->implode(', ') }}">
                                                         +{{ $deptCount - 2 }} lainnya
                                                     </span>
                                                 @endif
                                             </div>
                                         @elseif ($t->department)
-                                            <span class="inline-block max-w-[165px] truncate px-2 py-0.5 rounded-lg text-[10.5px] font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/80" title="{{ $t->department->name }}">
+                                            <span class="block w-[165px] truncate px-2 py-0.5 rounded-lg text-[10.5px] font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/80" title="{{ $t->department->name }}">
                                                 {{ $t->department->name }}
                                             </span>
                                         @else
-                                            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[10.5px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-[#93F514] border border-emerald-200/80 dark:border-emerald-800/80 whitespace-nowrap">
-                                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-[#93F514]"></span>
+                                            <span class="block w-[165px] truncate px-2 py-0.5 rounded-lg text-[10.5px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-[#93F514] border border-emerald-200/80 dark:border-emerald-800/80">
                                                 Semua Departemen
                                             </span>
                                         @endif
@@ -519,27 +545,19 @@
                             </td>
                             <td class="px-3 py-3 text-right whitespace-nowrap">
                                 <div class="flex items-center justify-end gap-1 flex-nowrap">
+                                    <button type="button" wire:click="openAccessModal({{ $t->id }})"
+                                        class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition-colors cursor-pointer whitespace-nowrap"
+                                        title="Kelola Daftar Hadir & Token Sesi">
+                                        Peserta &amp; Token
+                                    </button>
                                     <button type="button" wire:click="toggleActive({{ $t->id }})" wire:loading.attr="disabled"
                                         class="inline-flex items-center justify-center w-[78px] py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap {{ $t->is_active !== false ? 'text-amber-700 bg-amber-50 hover:bg-amber-100 border-amber-200 dark:text-amber-300 dark:bg-amber-950/40 dark:border-amber-800/70' : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-200 dark:text-emerald-300 dark:bg-emerald-950/40 dark:border-emerald-800/70' }}"
                                         title="{{ $t->is_active !== false ? 'Nonaktifkan Paket Asesmen' : 'Aktifkan Paket Asesmen' }}">
                                         {{ $t->is_active !== false ? 'Nonaktifkan' : 'Aktifkan' }}
                                     </button>
-                                    <button @click="openDetailModal({{ json_encode($t) }})" class="p-1 rounded-lg text-gray-400 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors" title="Detail Ujian">
-                                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                                        </svg>
-                                    </button>
-                                    <button @click="openEditModal({{ json_encode($t) }})" class="p-1 rounded-lg text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors" title="Edit Ujian">
-                                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                        </svg>
-                                    </button>
-                                    <button @click="openDeleteModal({{ json_encode($t) }})" class="p-1 rounded-lg text-gray-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors" title="Hapus Ujian">
-                                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                        </svg>
-                                    </button>
+                                    <x-admin.action-icon type="view" @click="openDetailModal({{ $t->id }})" title="Detail Ujian" />
+                                    <x-admin.action-icon type="edit" @click="openEditModal({{ $t->id }})" wire:click="loadQuestionBank" title="Edit Ujian" />
+                                    <x-admin.action-icon type="delete" @click="openDeleteModal({{ $t->id }})" title="Hapus Ujian" />
                                 </div>
                             </td>
                         </tr>
@@ -626,24 +644,32 @@
                                 </div>
 
                                 <div x-show="createTargetScope === 'specific'" x-transition class="border border-gray-200 dark:border-slate-700 rounded-xl p-2.5 bg-gray-50 dark:bg-slate-800/60 space-y-2">
+                                    <select x-model="createSelectedCompany" class="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-gray-200 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                                        <option value="">-- Semua Perusahaan --</option>
+                                        @foreach ($companies as $comp)
+                                            <option value="{{ $comp->id }}">{{ $comp->name }}</option>
+                                        @endforeach
+                                    </select>
                                     <div class="flex items-center justify-between pb-1.5 border-b border-gray-200 dark:border-slate-700">
                                         <span class="text-[11px] font-semibold text-gray-600 dark:text-slate-400" x-text="createSelectedDepartments.length + ' dipilih'"></span>
                                         <button type="button" 
                                             @click="
-                                                let allDeptIds = {{ json_encode($departments->pluck('id')->map(fn($id) => (string)$id)) }};
-                                                if (createSelectedDepartments.length === allDeptIds.length) {
-                                                    createSelectedDepartments = [];
+                                                let allDepts = {{ json_encode($departments->map(fn($d) => ['id' => (string)$d->id, 'company_id' => (string)$d->company_id])) }};
+                                                let visibleIds = allDepts.filter(d => !createSelectedCompany || d.company_id == createSelectedCompany).map(d => d.id);
+                                                let allVisibleSelected = visibleIds.length > 0 && visibleIds.every(id => createSelectedDepartments.includes(id));
+                                                if (allVisibleSelected) {
+                                                    createSelectedDepartments = createSelectedDepartments.filter(id => !visibleIds.includes(id));
                                                 } else {
-                                                    createSelectedDepartments = allDeptIds;
+                                                    createSelectedDepartments = Array.from(new Set([...createSelectedDepartments, ...visibleIds]));
                                                 }
                                             " 
                                             class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
-                                            <span x-text="createSelectedDepartments.length === {{ count($departments) }} ? 'Hapus Semua' : 'Pilih Semua'"></span>
+                                            <span>Pilih / Hapus Semua</span>
                                         </button>
                                     </div>
                                     <div class="max-h-36 overflow-y-auto space-y-1 pr-1">
                                         @foreach ($departments as $dept)
-                                            <label class="flex items-center gap-2 p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-800 cursor-pointer text-xs text-gray-700 dark:text-slate-300 transition">
+                                            <label x-show="!createSelectedCompany || createSelectedCompany == '{{ $dept->company_id }}'" class="flex items-center gap-2 p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-800 cursor-pointer text-xs text-gray-700 dark:text-slate-300 transition">
                                                 <input type="checkbox" name="department_ids[]" value="{{ $dept->id }}" x-model="createSelectedDepartments" class="rounded text-indigo-600 focus:ring-indigo-500">
                                                 <span class="truncate">{{ $dept->name }} <span class="text-[10px] text-gray-400">{{ $dept->company ? '('.$dept->company->name.')' : '' }}</span></span>
                                             </label>
@@ -806,6 +832,23 @@
                             'packagesModel' => 'createEnabledPackages',
                         ])
 
+                        <!-- Pengaturan Token Pengawas (Tes di Kantor) -->
+                        <div class="p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <label class="flex items-start gap-2.5 cursor-pointer">
+                                <input type="checkbox" name="require_session_token" value="1" {{ old('require_session_token') ? 'checked' : '' }} class="mt-0.5 rounded text-indigo-600 focus:ring-indigo-500">
+                                <div>
+                                    <span class="block text-xs font-bold text-gray-800 dark:text-slate-200">Wajib Token Pengawas (Tes di Kantor)</span>
+                                    <span class="block text-[11px] text-gray-500 dark:text-slate-400">Peserta wajib memasukkan token sesi di awal ujian. Token otomatis kadaluarsa dalam 10–15 menit.</span>
+                                </div>
+                            </label>
+                            <div class="shrink-0">
+                                <select name="session_token_ttl_minutes" class="px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-gray-200">
+                                    <option value="10" {{ old('session_token_ttl_minutes', '15') == '10' ? 'selected' : '' }}>10 Menit</option>
+                                    <option value="15" {{ old('session_token_ttl_minutes', '15') == '15' ? 'selected' : '' }}>15 Menit</option>
+                                </select>
+                            </div>
+                        </div>
+
                         <!-- Question Picker Section -->
                         <div class="space-y-3 pt-3 border-t border-gray-100 dark:border-slate-800">
                             <div class="flex items-center justify-between">
@@ -923,24 +966,32 @@
                                 </div>
 
                                 <div x-show="editData.target_scope === 'specific'" x-transition class="border border-gray-200 dark:border-slate-700 rounded-xl p-2.5 bg-gray-50 dark:bg-slate-800/60 space-y-2">
+                                    <select x-model="editData.selected_company" class="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-gray-200 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                                        <option value="">-- Semua Perusahaan --</option>
+                                        @foreach ($companies as $comp)
+                                            <option value="{{ $comp->id }}">{{ $comp->name }}</option>
+                                        @endforeach
+                                    </select>
                                     <div class="flex items-center justify-between pb-1.5 border-b border-gray-200 dark:border-slate-700">
                                         <span class="text-[11px] font-semibold text-gray-600 dark:text-slate-400" x-text="editData.department_ids.length + ' dipilih'"></span>
                                         <button type="button" 
                                             @click="
-                                                let allDeptIds = {{ json_encode($departments->pluck('id')->map(fn($id) => (string)$id)) }};
-                                                if (editData.department_ids.length === allDeptIds.length) {
-                                                    editData.department_ids = [];
+                                                let allDepts = {{ json_encode($departments->map(fn($d) => ['id' => (string)$d->id, 'company_id' => (string)$d->company_id])) }};
+                                                let visibleIds = allDepts.filter(d => !editData.selected_company || d.company_id == editData.selected_company).map(d => d.id);
+                                                let allVisibleSelected = visibleIds.length > 0 && visibleIds.every(id => editData.department_ids.includes(id));
+                                                if (allVisibleSelected) {
+                                                    editData.department_ids = editData.department_ids.filter(id => !visibleIds.includes(id));
                                                 } else {
-                                                    editData.department_ids = allDeptIds;
+                                                    editData.department_ids = Array.from(new Set([...editData.department_ids, ...visibleIds]));
                                                 }
                                             " 
                                             class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
-                                            <span x-text="editData.department_ids.length === {{ count($departments) }} ? 'Hapus Semua' : 'Pilih Semua'"></span>
+                                            <span>Pilih / Hapus Semua</span>
                                         </button>
                                     </div>
                                     <div class="max-h-36 overflow-y-auto space-y-1 pr-1">
                                         @foreach ($departments as $dept)
-                                            <label class="flex items-center gap-2 p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-800 cursor-pointer text-xs text-gray-700 dark:text-slate-300 transition">
+                                            <label x-show="!editData.selected_company || editData.selected_company == '{{ $dept->company_id }}'" class="flex items-center gap-2 p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-800 cursor-pointer text-xs text-gray-700 dark:text-slate-300 transition">
                                                 <input type="checkbox" name="department_ids[]" value="{{ $dept->id }}" x-model="editData.department_ids" class="rounded text-indigo-600 focus:ring-indigo-500">
                                                 <span class="truncate">{{ $dept->name }} <span class="text-[10px] text-gray-400">{{ $dept->company ? '('.$dept->company->name.')' : '' }}</span></span>
                                             </label>
@@ -1090,6 +1141,23 @@
                             'activeModel'   => 'editData.is_active',
                             'packagesModel' => 'editData.enabled_packages',
                         ])
+
+                        <!-- Pengaturan Token Pengawas (Tes di Kantor) -->
+                        <div class="p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <label class="flex items-start gap-2.5 cursor-pointer">
+                                <input type="checkbox" name="require_session_token" value="1" x-model="editData.require_session_token" class="mt-0.5 rounded text-indigo-600 focus:ring-indigo-500">
+                                <div>
+                                    <span class="block text-xs font-bold text-gray-800 dark:text-slate-200">Wajib Token Pengawas (Tes di Kantor)</span>
+                                    <span class="block text-[11px] text-gray-500 dark:text-slate-400">Peserta wajib memasukkan token sesi di awal ujian. Token otomatis kadaluarsa dalam 10–15 menit.</span>
+                                </div>
+                            </label>
+                            <div class="shrink-0">
+                                <select name="session_token_ttl_minutes" x-model="editData.session_token_ttl_minutes" class="px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-gray-200">
+                                    <option value="10">10 Menit</option>
+                                    <option value="15">15 Menit</option>
+                                </select>
+                            </div>
+                        </div>
 
                         <!-- Question Picker Section -->
                         <div class="space-y-3 pt-3 border-t border-gray-100 dark:border-slate-800">
@@ -1335,5 +1403,188 @@
             </div>
         </div>
     </div>
+
+    <!-- Modal Peserta & Token Sesi -->
+    @if ($showAccessModal && $accessTest)
+        <div class="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true">
+            <div class="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
+                <div wire:click="closeAccessModal" class="fixed inset-0 bg-gray-900/60 dark:bg-black/70 backdrop-blur-sm"></div>
+                <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+
+                <div class="inline-block align-bottom bg-white dark:bg-slate-900 rounded-2xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-4xl w-full border border-gray-200 dark:border-slate-800">
+                    <div class="p-6 space-y-5">
+                        <div class="flex items-start justify-between gap-4 pb-4 border-b border-gray-100 dark:border-slate-800">
+                            <div>
+                                <h3 class="text-base font-bold text-gray-900 dark:text-white">
+                                    Daftar Hadir &amp; Token Sesi: {{ $accessTest->title }}
+                                </h3>
+                                <p class="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
+                                    Nonaktifkan peserta yang tidak hadir agar tidak dapat mengerjakan tes dari luar kantor, atau terbitkan token sesi 10–15 menit untuk pengawas.
+                                </p>
+                            </div>
+                            <button type="button" wire:click="closeAccessModal" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 cursor-pointer">
+                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            </button>
+                        </div>
+
+                        @if (session('access_message'))
+                            <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                                {{ session('access_message') }}
+                            </div>
+                        @endif
+
+                        <!-- Panel Token Sesi Pengawas -->
+                        <div class="p-4 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/70 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                            <div class="space-y-1">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-xs font-bold text-gray-900 dark:text-white">Token Sesi Pengawas</span>
+                                    @if ($accessTest->require_session_token)
+                                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-600 text-white">Wajib Token</span>
+                                    @else
+                                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-slate-300">Opsional (Tidak Wajib)</span>
+                                    @endif
+                                </div>
+                                @if ($accessTest->hasValidSessionToken())
+                                    <div class="flex items-center gap-3 pt-1">
+                                        <span class="px-3 py-1 rounded-lg bg-white dark:bg-slate-900 border border-indigo-300 dark:border-indigo-700 font-mono text-lg font-black tracking-widest text-indigo-700 dark:text-indigo-300">
+                                            {{ $accessTest->session_token }}
+                                        </span>
+                                        <span class="text-xs text-gray-600 dark:text-slate-300">
+                                            Berlaku s/d <strong>{{ $accessTest->session_token_expires_at->format('H:i') }}</strong>
+                                            ({{ $accessTest->session_token_expires_at->diffForHumans() }})
+                                        </span>
+                                    </div>
+                                @else
+                                    <p class="text-xs text-gray-500 dark:text-slate-400">
+                                        Belum ada token aktif atau token sudah kadaluarsa.
+                                    </p>
+                                @endif
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-2">
+                                <select wire:model="tokenTtlMinutes" class="px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-gray-200">
+                                    <option value="10">10 Menit</option>
+                                    <option value="15">15 Menit</option>
+                                </select>
+                                <button type="button" wire:click="generateToken" wire:loading.attr="disabled" wire:target="generateToken"
+                                    class="min-w-[112px] px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer transition disabled:opacity-60 disabled:cursor-wait inline-flex items-center justify-center gap-1.5">
+                                    <svg wire:loading wire:target="generateToken" class="animate-spin w-3 h-3" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                                    </svg>
+                                    <span wire:loading.remove wire:target="generateToken">{{ $accessTest->hasValidSessionToken() ? 'Generate Ulang' : 'Generate Token' }}</span>
+                                    <span wire:loading wire:target="generateToken">Membuat...</span>
+                                </button>
+                                @if ($accessTest->hasValidSessionToken())
+                                    <button type="button" wire:click="revokeToken" wire:loading.attr="disabled" wire:target="revokeToken"
+                                        class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800 text-xs font-semibold cursor-pointer transition disabled:opacity-60 disabled:cursor-wait">
+                                        <span wire:loading.remove wire:target="revokeToken">Cabut Token</span>
+                                        <span wire:loading wire:target="revokeToken">Mencabut...</span>
+                                    </button>
+                                @endif
+                            </div>
+                        </div>
+
+                        <!-- Filter & Alasan Default -->
+                        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                            <div class="sm:col-span-5">
+                                <input type="text" wire:model.live.debounce.300ms="accessSearch" placeholder="Cari nama, NIK, atau email karyawan..."
+                                    class="w-full px-3 py-2 text-xs rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-gray-200 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                            </div>
+                            <div class="sm:col-span-3">
+                                <select wire:model.live="accessFilter" class="w-full px-3 py-2 text-xs rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-gray-200">
+                                    <option value="all">Semua Peserta</option>
+                                    <option value="present">Hadir (Aktif)</option>
+                                    <option value="absent">Tidak Hadir</option>
+                                    <option value="blocked">Dinonaktifkan</option>
+                                </select>
+                            </div>
+                            <div class="sm:col-span-4">
+                                <input type="text" wire:model.defer="blockReasonInput" placeholder="Alasan jika dinonaktifkan..."
+                                    class="w-full px-3 py-2 text-xs rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-gray-200 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                            </div>
+                        </div>
+
+                        <!-- Tabel Peserta -->
+                        <div wire:loading.class="opacity-60" wire:target="setEmployeeAttendance,accessSearch,accessFilter" class="max-h-80 overflow-y-auto border border-gray-200 dark:border-slate-800 rounded-xl transition-opacity">
+                            <table class="w-full text-left border-collapse text-xs">
+                                <thead class="bg-gray-50 dark:bg-slate-800/70 text-gray-500 dark:text-slate-400 uppercase text-[10px] font-bold sticky top-0">
+                                    <tr>
+                                        <th class="px-3 py-2.5">Karyawan</th>
+                                        <th class="px-3 py-2.5">Status Ujian</th>
+                                        <th class="px-3 py-2.5">Kehadiran / Akses</th>
+                                        <th class="px-3 py-2.5 text-right">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100 dark:divide-slate-800">
+                                    @forelse ($accessEmployees as $emp)
+                                        @php
+                                            $rec = $accessRecords->get($emp->id);
+                                            $att = $accessAttempts->get($emp->id);
+                                            $isBlocked = (bool) ($rec?->is_blocked ?? false);
+                                            $attStatus = $rec?->attendance_status ?? 'pending';
+                                        @endphp
+                                        <tr wire:key="access-emp-{{ $emp->id }}" class="hover:bg-gray-50/70 dark:hover:bg-slate-800/40">
+                                            <td class="px-3 py-2.5">
+                                                <div class="font-bold text-gray-900 dark:text-white">{{ $emp->emp_full_name ?? $emp->employeeProfile?->full_name ?? $emp->name }}</div>
+                                                <div class="text-[11px] text-gray-500 dark:text-slate-400">
+                                                    {{ $emp->emp_nik ?? $emp->employeeProfile?->nik ?? '-' }} &middot; {{ $emp->emp_department_name ?? $emp->employeeProfile?->department?->name ?? '-' }}
+                                                </div>
+                                            </td>
+                                            <td class="px-3 py-2.5">
+                                                @if ($att && in_array($att->status, ['completed', 'passed', 'failed']))
+                                                    <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 font-semibold">Selesai</span>
+                                                @elseif ($att && $att->status === 'in_progress')
+                                                    <span class="px-2 py-0.5 rounded bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 font-semibold">Sedang Mengerjakan</span>
+                                                @else
+                                                    <span class="text-gray-400">Belum Mulai</span>
+                                                @endif
+                                            </td>
+                                            <td class="px-3 py-2.5">
+                                                @if ($isBlocked)
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 font-semibold">
+                                                        Dinonaktifkan ({{ $attStatus === 'absent' ? 'Tidak Hadir' : 'Blokir' }})
+                                                    </span>
+                                                    @if ($rec?->block_reason)
+                                                        <div class="text-[10px] text-gray-500 dark:text-slate-400 mt-0.5">{{ $rec->block_reason }}</div>
+                                                    @endif
+                                                @elseif ($attStatus === 'present')
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 font-semibold">Hadir (Aktif)</span>
+                                                @else
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded bg-gray-100 text-gray-600 dark:bg-slate-800 dark:text-slate-400 font-semibold">Belum Ditandai</span>
+                                                @endif
+                                            </td>
+                                            <td class="px-3 py-2.5 text-right whitespace-nowrap">
+                                                <div class="inline-flex items-center gap-1.5">
+                                                    <button type="button" wire:click="setEmployeeAttendance({{ $emp->id }}, 'present')"
+                                                        wire:loading.attr="disabled" wire:target="setEmployeeAttendance"
+                                                        class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800 cursor-pointer disabled:opacity-50 disabled:cursor-wait">
+                                                        Hadir
+                                                    </button>
+                                                    <button type="button" wire:click="setEmployeeAttendance({{ $emp->id }}, 'absent')"
+                                                        wire:loading.attr="disabled" wire:target="setEmployeeAttendance"
+                                                        class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800 cursor-pointer disabled:opacity-50 disabled:cursor-wait">
+                                                        Tidak Hadir
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    @empty
+                                        <tr>
+                                            <td colspan="4" class="px-4 py-8 text-center text-gray-400">
+                                                Tidak ada karyawan yang sesuai filter pada sasaran tes ini.
+                                            </td>
+                                        </tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
 
 </div>

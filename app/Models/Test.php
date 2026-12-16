@@ -21,13 +21,20 @@ class Test extends Model
         'total_questions',
         'is_random',
         'is_active',
+        'require_session_token',
+        'session_token',
+        'session_token_ttl_minutes',
+        'session_token_expires_at',
         'enabled_packages',
     ];
 
     protected $casts = [
-        'is_random'        => 'boolean',
-        'is_active'        => 'boolean',
-        'enabled_packages' => 'array',
+        'is_random'                 => 'boolean',
+        'is_active'                 => 'boolean',
+        'require_session_token'     => 'boolean',
+        'session_token_ttl_minutes' => 'integer',
+        'session_token_expires_at'  => 'datetime',
+        'enabled_packages'          => 'array',
     ];
 
     public function scopeActive($query)
@@ -148,5 +155,84 @@ class Test extends Model
     public function attempts(): HasMany
     {
         return $this->hasMany(TestAttempt::class, 'test_id');
+    }
+
+    public function employeeAccesses(): HasMany
+    {
+        return $this->hasMany(EmployeeTestAccess::class, 'test_id');
+    }
+
+    public function hasValidSessionToken(): bool
+    {
+        return ! empty($this->session_token)
+            && $this->session_token_expires_at !== null
+            && $this->session_token_expires_at->isFuture();
+    }
+
+    public function verifySessionToken(?string $input): bool
+    {
+        if (! $this->hasValidSessionToken()) {
+            return false;
+        }
+
+        $normalized = strtoupper(trim((string) $input));
+        if ($normalized === '') {
+            return false;
+        }
+
+        return hash_equals(strtoupper((string) $this->session_token), $normalized);
+    }
+
+    public function generateSessionToken(int $ttlMinutes = 15): string
+    {
+        $ttl = in_array($ttlMinutes, [10, 15], true) ? $ttlMinutes : 15;
+        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        $token = '';
+        for ($i = 0; $i < 6; $i++) {
+            $token .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+        }
+
+        $this->update([
+            'session_token'             => $token,
+            'session_token_ttl_minutes' => $ttl,
+            'session_token_expires_at'  => now()->addMinutes($ttl),
+        ]);
+
+        return $token;
+    }
+
+    /**
+     * Ambil daftar ID departemen sasaran dari relasi yang sudah dimuat atau query pivot.
+     */
+    public function eligibleDepartmentIds(): array
+    {
+        $deptIds = $this->relationLoaded('departments')
+            ? $this->departments->pluck('id')->all()
+            : $this->departments()->pluck('departments.id')->all();
+
+        if (empty($deptIds) && $this->department_id) {
+            $deptIds = [$this->department_id];
+        }
+
+        return $deptIds;
+    }
+
+    /**
+     * Query karyawan aktif yang memenuhi target departemen & tipe pegawai untuk tes ini.
+     */
+    public function eligibleEmployeesQuery()
+    {
+        $deptIds = $this->eligibleDepartmentIds();
+        $targetType = $this->target_employee_type ?: 'all';
+
+        return User::query()
+            ->join('employee_profiles', 'employee_profiles.user_id', '=', 'users.id')
+            ->where('users.role_id', 4)
+            ->where(function ($status) {
+                $status->whereNull('employee_profiles.employment_status')
+                    ->orWhere('employee_profiles.employment_status', '!=', EmployeeProfile::STATUS_INACTIVE);
+            })
+            ->when(! empty($deptIds), fn ($q) => $q->whereIn('employee_profiles.department_id', $deptIds))
+            ->when($targetType !== 'all', fn ($q) => $q->where('employee_profiles.employee_type', $targetType));
     }
 }
