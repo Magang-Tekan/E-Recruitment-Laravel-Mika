@@ -509,3 +509,61 @@ test('applicant can confirm or request reschedule directly via fast Riwayat acti
     expect($schedule->confirmation_channel)->toBe('portal');
     expect($schedule->confirmation_notes)->toBe('Mohon reschedule ke hari Kamis pagi');
 });
+
+test('applicant sees missed interview notice and can submit clarification via portal web, confirm link, and whatsapp', function () {
+    $fx = seedInterviewConfirmationFixtures();
+    $missedSchedule = InterviewSchedule::create([
+        'job_applications_id' => $fx['application']->id,
+        'users_id'            => $fx['admin']->id,
+        'interview_date'      => now()->subHours(6),
+        'location'            => 'Kantor Pusat',
+        'status'              => 'Scheduled',
+        'confirmation_token'  => 'missed-clarification-token',
+        'confirmation_status' => 'pending',
+    ]);
+
+    expect($missedSchedule->canConfirmAttendance())->toBeFalse();
+    expect($missedSchedule->isMissed())->toBeTrue();
+    expect($missedSchedule->canSubmitMissedClarification())->toBeTrue();
+
+    // Email/WA token page shows missed warning and disallows confirming "confirmed"
+    $this->get(route('interview.confirm.show', ['token' => $missedSchedule->confirmation_token]))
+        ->assertOk()
+        ->assertSee('Jadwal Wawancara Telah Terlewat')
+        ->assertSee('Klarifikasi & Minta Jadwal Ulang');
+
+    $this->post(route('interview.confirm.submit', ['token' => $missedSchedule->confirmation_token]), [
+        'decision' => 'confirmed',
+    ])->assertSessionHasErrors('decision');
+
+    expect($missedSchedule->fresh()->confirmation_status)->toBe('pending');
+
+    // Portal Riwayat displays missed banner & clarification actions, blocks confirmInterviewAttendance
+    $this->actingAs($fx['applicantUser']);
+    Livewire::test(Riwayat::class)
+        ->assertSee('Jadwal Wawancara Terlewat')
+        ->assertSee('Kirim Klarifikasi / Reschedule')
+        ->assertSee('Klarifikasi via WA HRD')
+        ->call('confirmInterviewAttendance', $missedSchedule->id);
+
+    expect($missedSchedule->fresh()->confirmation_status)->toBe('pending');
+
+    // Portal Riwayat clarification submission succeeds and writes audit history + direct WA link
+    Livewire::test(Riwayat::class)
+        ->call('submitInterviewResponseDirect', $missedSchedule->id, 'reschedule_requested', 'Maaf baru membuka portal hari ini, mohon jadwal ulang.')
+        ->assertHasNoErrors();
+
+    $missedSchedule->refresh();
+    expect($missedSchedule->confirmation_status)->toBe('reschedule_requested');
+    expect($missedSchedule->confirmation_channel)->toBe('portal');
+    expect($missedSchedule->confirmation_notes)->toBe('Maaf baru membuka portal hari ini, mohon jadwal ulang.');
+
+    $history = $fx['application']->statusHistories()->latest('id')->first();
+    expect($history)->not->toBeNull();
+    expect($history->notes)->toContain('KLARIFIKASI JADWAL TERLEWAT');
+
+    // WA HRD link encodes missed clarification text
+    $waRes = $this->get(route('interview.wa_hrd', ['token' => $missedSchedule->confirmation_token]));
+    $waRes->assertRedirect();
+    expect(urldecode($waRes->headers->get('Location')))->toContain('KLARIFIKASI TERLEWAT');
+});

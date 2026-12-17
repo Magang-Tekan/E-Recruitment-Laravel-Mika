@@ -25,12 +25,19 @@ class InterviewConfirmationController extends Controller
             ? $request->query('intent')
             : ($schedule->confirmation_status !== 'pending' ? $schedule->confirmation_status : 'confirmed');
 
+        if ($schedule->canSubmitMissedClarification() && $intent === 'confirmed') {
+            $intent = 'reschedule_requested';
+        }
+
+        $hrdWaNumber = $whatsAppService->getHrdWhatsappNumber();
+
         return view('interviews.confirm', [
-            'schedule'      => $schedule,
-            'channel'       => $channel,
-            'intent'        => $intent,
-            'hrdWaNumber'   => $whatsAppService->getHrdWhatsappNumber(),
-            'waHrdReplyUrl' => route('interview.wa_hrd', ['token' => $schedule->confirmation_token]),
+            'schedule'       => $schedule,
+            'channel'        => $channel,
+            'intent'         => $intent,
+            'hrdWaNumber'    => $hrdWaNumber,
+            'waHrdReplyUrl'  => route('interview.wa_hrd', ['token' => $schedule->confirmation_token]),
+            'directWaHrdUrl' => $whatsAppService->buildApplicantReplyToHrdWaUrl($schedule, null, null, $hrdWaNumber),
         ]);
     }
 
@@ -63,18 +70,25 @@ class InterviewConfirmationController extends Controller
             'user',
         ])->where('confirmation_token', $token)->firstOrFail();
 
-        if (! $schedule->canConfirmAttendance()) {
+        $isMissedClarification = $schedule->canSubmitMissedClarification();
+
+        if (! $schedule->canConfirmAttendance() && ! $isMissedClarification) {
             return redirect()
                 ->route('interview.confirm.show', ['token' => $token])
-                ->with('error', 'Jadwal wawancara ini sudah tidak aktif atau telah melewati batas waktu konfirmasi.');
+                ->with('error', 'Jadwal wawancara ini sudah tidak aktif atau tidak dapat diklarifikasi lagi.');
         }
 
+        $allowedDecisions = $isMissedClarification
+            ? 'required|in:declined,reschedule_requested'
+            : 'required|in:confirmed,declined,reschedule_requested';
+
         $validated = $request->validate([
-            'decision'           => 'required|in:confirmed,declined,reschedule_requested',
+            'decision'           => $allowedDecisions,
             'channel'            => 'nullable|in:email,whatsapp,portal',
             'confirmation_notes' => 'required_if:decision,declined,reschedule_requested|nullable|string|min:5|max:500',
         ], [
             'decision.required'              => 'Pilih salah satu status konfirmasi kehadiran.',
+            'decision.in'                    => 'Karena jadwal sudah terlewat, Anda hanya dapat mengirim klarifikasi atau mengajukan jadwal ulang.',
             'confirmation_notes.required_if' => 'Mohon tuliskan alasan atau usulan jadwal pengganti.',
             'confirmation_notes.min'         => 'Keterangan minimal 5 karakter agar tim HR dapat menindaklanjuti.',
         ]);
@@ -89,8 +103,12 @@ class InterviewConfirmationController extends Controller
 
         $successMessage = match ($validated['decision']) {
             'confirmed'            => 'Terima kasih! Konfirmasi kehadiran Anda telah tercatat.',
-            'reschedule_requested' => 'Permintaan jadwal ulang Anda telah dikirim ke tim rekrutmen.',
-            'declined'             => 'Konfirmasi ketidakhadiran Anda telah tercatat.',
+            'reschedule_requested' => $isMissedClarification
+                ? 'Klarifikasi wawancara terlewat dan pengajuan jadwal ulang Anda telah dikirim ke tim rekrutmen.'
+                : 'Permintaan jadwal ulang Anda telah dikirim ke tim rekrutmen.',
+            'declined'             => $isMissedClarification
+                ? 'Klarifikasi ketidakhadiran wawancara Anda telah tercatat.'
+                : 'Konfirmasi ketidakhadiran Anda telah tercatat.',
         };
 
         $waHrdConfirmUrl = route('interview.wa_hrd', [
@@ -99,9 +117,16 @@ class InterviewConfirmationController extends Controller
             'notes'    => $validated['confirmation_notes'] ?? null,
         ]);
 
+        $waHrdDirectUrl = app(WhatsAppService::class)->buildApplicantReplyToHrdWaUrl(
+            $schedule,
+            $validated['decision'],
+            $validated['confirmation_notes'] ?? null
+        );
+
         return redirect()
             ->route('interview.confirm.show', ['token' => $token, 'channel' => $channel])
             ->with('success', $successMessage)
-            ->with('wa_hrd_confirm_url', $waHrdConfirmUrl);
+            ->with('wa_hrd_confirm_url', $waHrdConfirmUrl)
+            ->with('wa_hrd_direct_url', $waHrdDirectUrl);
     }
 }

@@ -1,15 +1,16 @@
 <div class="space-y-6" x-data="{
     showResponseClientModal: false,
     isSubmittingResponse: false,
-    responseClient: { id: null, jobTitle: '', decision: 'reschedule_requested', notes: '' },
+    responseClient: { id: null, jobTitle: '', decision: 'reschedule_requested', notes: '', isMissed: false },
     confirmingIds: {},
     confirmedIds: {},
-    openResponseClientModal(id, jobTitle, decision = 'reschedule_requested') {
+    openResponseClientModal(id, jobTitle, decision = 'reschedule_requested', isMissed = false) {
         this.responseClient = {
             id: id,
             jobTitle: jobTitle || '',
             decision: decision || 'reschedule_requested',
-            notes: ''
+            notes: '',
+            isMissed: Boolean(isMissed)
         };
         this.isSubmittingResponse = false;
         this.showResponseClientModal = true;
@@ -78,7 +79,12 @@
             </div>
             <div class="flex items-center gap-2 shrink-0">
                 @if (session('interview_wa_hrd_url'))
-                    <a href="{{ session('interview_wa_hrd_url') }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
+                    <a href="{{ session('interview_wa_hrd_direct_url') ?? session('interview_wa_hrd_url') }}"
+                       data-track-url="{{ session('interview_wa_hrd_url') }}"
+                       onclick="if (this.dataset.trackUrl) { fetch(this.dataset.trackUrl, { keepalive: true }).catch(function () {}); }"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
                         <span>{{ __('Kirim ke WhatsApp HRD') }} (+{{ $hrdWaNumber }})</span>
                     </a>
                 @endif
@@ -276,7 +282,12 @@
                                     <span>{{ __('Berhalangan / Reschedule') }}</span>
                                 </button>
                                 @if (! empty($interviewHrdWaUrls[$interview->id]))
-                                    <a href="{{ $interviewHrdWaUrls[$interview->id] }}" target="_blank" rel="noopener noreferrer" class="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/70 text-emerald-800 dark:text-emerald-200 font-semibold text-xs border border-emerald-200 dark:border-emerald-800 transition text-center">
+                                    <a href="{{ $interviewDirectWaUrls[$interview->id] ?? $interviewHrdWaUrls[$interview->id] }}"
+                                       data-track-url="{{ $interviewHrdWaUrls[$interview->id] }}"
+                                       onclick="if (this.dataset.trackUrl) { fetch(this.dataset.trackUrl, { keepalive: true }).catch(function () {}); }"
+                                       target="_blank"
+                                       rel="noopener noreferrer"
+                                       class="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/70 text-emerald-800 dark:text-emerald-200 font-semibold text-xs border border-emerald-200 dark:border-emerald-800 transition text-center">
                                         <span>{{ __('Konfirmasi via WA HRD') }}</span>
                                     </a>
                                 @endif
@@ -296,6 +307,81 @@
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                                 </svg>
+                                <span>{{ __('Lihat Rincian') }}</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            @endforeach
+        </div>
+    @endif
+
+    <!-- Peringatan Jadwal Wawancara Terlewat (Belum Diberi Klarifikasi) -->
+    @if ($missedInterviews && $missedInterviews->isNotEmpty())
+        <div class="space-y-3">
+            @foreach ($missedInterviews as $missedInterview)
+                @php
+                    $missedJob = $missedInterview->jobApplication->job ?? null;
+                    $missedCompany = $missedJob->company ?? null;
+                    $missedDateObj = \Carbon\Carbon::parse($missedInterview->interview_date);
+                    $missedIsOnline = !empty($missedInterview->meeting_link) || str_contains(strtolower($missedInterview->location ?? ''), 'online');
+                @endphp
+                <div wire:key="missed-interview-{{ $missedInterview->id }}" class="rounded-2xl bg-rose-50/60 dark:bg-[#0D1527] text-slate-900 dark:text-white border border-rose-200 dark:border-rose-900/60 border-l-4 border-l-rose-600 p-4 sm:p-5 md:p-6 shadow-md transition">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-5">
+                        <div class="flex items-start gap-3 sm:gap-4 min-w-0 flex-1">
+                            <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-rose-100 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 shadow-xs mt-0.5">
+                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                            </div>
+
+                            <div class="space-y-2 min-w-0 flex-1">
+                                <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] sm:text-xs font-bold bg-rose-600 text-white">
+                                        {{ __('Jadwal Wawancara Terlewat') }}
+                                    </span>
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] sm:text-xs font-semibold {{ $missedIsOnline ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-[#93F514] border border-emerald-200 dark:border-emerald-800' : 'bg-white dark:bg-[#14203A] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-[#1D2E54]' }}">
+                                        {{ $missedIsOnline ? __('Online Video') : __('Tatap Muka') }}
+                                    </span>
+                                </div>
+
+                                <div>
+                                    <h3 class="text-sm sm:text-base md:text-lg font-bold text-slate-900 dark:text-white leading-tight break-words">
+                                        {{ __('Wawancara:') }} {{ $missedJob->title ?? __('Posisi Pekerjaan') }}
+                                    </h3>
+                                    <p class="text-xs text-slate-600 dark:text-[#93A5C9] mt-0.5 break-words">
+                                        {{ $missedCompany->name ?? __('Perusahaan') }} • {{ __('Pewawancara:') }} <strong class="text-slate-800 dark:text-white">{{ $missedInterview->user->name ?? __('Tim HR / Rekruter') }}</strong>
+                                    </p>
+                                </div>
+
+                                <div class="p-2.5 rounded-xl bg-white/80 dark:bg-[#14203A] border border-rose-200/80 dark:border-rose-900/50 text-xs text-slate-700 dark:text-slate-300 space-y-1">
+                                    <p class="font-semibold text-slate-900 dark:text-white">
+                                        {{ __('Jadwal Semula:') }} {{ $missedDateObj->timezone('Asia/Jakarta')->translatedFormat('l, d F Y • H:i') }} WIB
+                                    </p>
+                                    <p class="text-[11px] text-rose-700 dark:text-rose-300 leading-relaxed">
+                                        {{ __('Waktu pelaksanaan wawancara ini sudah terlewat. Jika Anda terlewat informasi jadwal atau berhalangan hadir, silakan kirim klarifikasi melalui sistem atau hubungi WhatsApp HRD.') }}
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-col sm:flex-row md:flex-col items-stretch gap-2 shrink-0 w-full md:w-56 pt-3 md:pt-0 border-t border-rose-200/70 dark:border-rose-900/50 md:border-0">
+                            <button type="button"
+                                @click="openResponseClientModal({{ $missedInterview->id }}, @js($missedJob->title ?? ''), 'reschedule_requested', true)"
+                                class="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs shadow-xs transition cursor-pointer text-center">
+                                <span>{{ __('Kirim Klarifikasi / Reschedule') }}</span>
+                            </button>
+                            @if (! empty($interviewHrdWaUrls[$missedInterview->id]))
+                                <a href="{{ $interviewDirectWaUrls[$missedInterview->id] ?? $interviewHrdWaUrls[$missedInterview->id] }}"
+                                   data-track-url="{{ $interviewHrdWaUrls[$missedInterview->id] }}"
+                                   onclick="if (this.dataset.trackUrl) { fetch(this.dataset.trackUrl, { keepalive: true }).catch(function () {}); }"
+                                   target="_blank"
+                                   rel="noopener noreferrer"
+                                   class="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs transition text-center">
+                                    <span>{{ __('Klarifikasi via WA HRD') }} (+{{ $hrdWaNumber }})</span>
+                                </a>
+                            @endif
+                            <button type="button" wire:click="openDetail({{ $missedInterview->job_applications_id }})" class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-white hover:bg-slate-100 dark:bg-[#14203A] dark:hover:bg-[#1A2A4C] text-slate-700 dark:text-slate-300 font-semibold text-xs border border-slate-200/80 dark:border-[#1D2E54] transition text-center">
                                 <span>{{ __('Lihat Rincian') }}</span>
                             </button>
                         </div>
@@ -635,18 +721,23 @@
                         $isTomorrowApp = $intDate->isTomorrow();
                         $diffAppText = $isTodayApp ? __('Hari Ini') : ($isTomorrowApp ? __('Besok') : null);
                         $isOnlineInt = !empty($appActiveInterview->meeting_link) || str_contains(strtolower($appActiveInterview->location ?? ''), 'online');
+                        $isMissedApp = $appActiveInterview->canSubmitMissedClarification();
                         $appStatusText = match($appActiveInterview->status) {
                             'Scheduled' => __('Terjadwal'),
                             'Rescheduled' => __('Jadwal Ulang'),
                             default => $appActiveInterview->status,
                         };
                     @endphp
-                    <div class="rounded-2xl p-3.5 sm:p-4 bg-gradient-to-br from-emerald-50/80 via-slate-50/60 to-white dark:from-[#14203A] dark:via-[#111B32] dark:to-[#0D1527] border border-emerald-200/80 dark:border-[#1D2E54] border-l-4 border-l-emerald-600 dark:border-l-[#93F514] shadow-xs space-y-3">
+                    <div class="rounded-2xl p-3.5 sm:p-4 {{ $isMissedApp ? 'bg-gradient-to-br from-rose-50/80 via-amber-50/40 to-white dark:from-[#1E1320] dark:via-[#14192B] dark:to-[#0D1527] border border-rose-200/90 dark:border-rose-900/50 border-l-4 border-l-rose-600' : 'bg-gradient-to-br from-emerald-50/80 via-slate-50/60 to-white dark:from-[#14203A] dark:via-[#111B32] dark:to-[#0D1527] border border-emerald-200/80 dark:border-[#1D2E54] border-l-4 border-l-emerald-600 dark:border-l-[#93F514]' }} shadow-xs space-y-3">
                         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div class="flex items-start gap-3 min-w-0 flex-1">
-                                <div class="w-9 h-9 rounded-xl bg-emerald-600 dark:bg-[#93F514] text-white dark:text-black flex items-center justify-center shrink-0 shadow-xs mt-0.5">
+                                <div class="w-9 h-9 rounded-xl {{ $isMissedApp ? 'bg-rose-600 text-white' : 'bg-emerald-600 dark:bg-[#93F514] text-white dark:text-black' }} flex items-center justify-center shrink-0 shadow-xs mt-0.5">
                                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                        @if ($isMissedApp)
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                        @else
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                        @endif
                                     </svg>
                                 </div>
                                 <div class="space-y-1 min-w-0 flex-1">
@@ -654,13 +745,19 @@
                                         <span class="text-xs font-bold text-slate-900 dark:text-white">
                                             {{ __('Jadwal Wawancara') }}
                                         </span>
-                                        <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-100/80 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                                            {{ $appStatusText }}
-                                        </span>
+                                        @if ($isMissedApp)
+                                            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-600 text-white">
+                                                {{ __('Jadwal Terlewat') }}
+                                            </span>
+                                        @else
+                                            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-100/80 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                                                {{ $appStatusText }}
+                                            </span>
+                                        @endif
                                         <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold {{ $isOnlineInt ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-[#93F514] border border-emerald-200 dark:border-emerald-800' : 'bg-slate-100 dark:bg-[#1D2E54] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700' }}">
                                             {{ $isOnlineInt ? __('Online Video') : __('Tatap Muka') }}
                                         </span>
-                                        @if ($diffAppText)
+                                        @if (!$isMissedApp && $diffAppText)
                                             <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 animate-pulse">
                                                 {{ $diffAppText }}
                                             </span>
@@ -705,7 +802,20 @@
 
                                     @php
                                         $cardConfStatus = $appActiveInterview->confirmation_status ?? 'pending';
+                                        $hasSubmittedMissedClarification = $isMissedApp && in_array($cardConfStatus, ['reschedule_requested', 'declined'], true);
                                     @endphp
+                                    @if ($isMissedApp)
+                                        <p class="text-[11px] {{ $hasSubmittedMissedClarification ? 'text-amber-800 dark:text-amber-200' : 'text-rose-700 dark:text-rose-300 font-medium' }} pt-0.5">
+                                            @if ($hasSubmittedMissedClarification)
+                                                {{ __('Klarifikasi jadwal terlewat telah dikirim (:status).', ['status' => $appActiveInterview->confirmation_status_label]) }}
+                                                @if ($appActiveInterview->confirmation_notes)
+                                                    <span class="italic">"{{ $appActiveInterview->confirmation_notes }}"</span>
+                                                @endif
+                                            @else
+                                                {{ __('Jadwal wawancara telah terlewat. Silakan kirim klarifikasi melalui sistem atau hubungi WA HRD.') }}
+                                            @endif
+                                        </p>
+                                    @endif
                                     <div class="flex flex-wrap items-center gap-2 pt-1.5">
                                         <span class="px-2 py-0.5 rounded-md text-[10px] font-bold border {{ $cardConfStatus === 'confirmed' ? 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800' : ($cardConfStatus === 'pending' ? 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800' : 'bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800') }}">
                                             {{ __('Konfirmasi:') }} {{ $appActiveInterview->confirmation_status_label }}
@@ -720,21 +830,32 @@
                                         @endif
                                         @if ($appActiveInterview->canConfirmAttendance())
                                             <button type="button"
-                                                @click="openResponseClientModal({{ $appActiveInterview->id }}, @js($app->job->title ?? ''), 'reschedule_requested')"
+                                                @click="openResponseClientModal({{ $appActiveInterview->id }}, @js($app->job->title ?? ''), 'reschedule_requested', false)"
                                                 class="px-2.5 py-1 rounded-lg bg-white dark:bg-[#14203A] border border-slate-200 dark:border-[#1D2E54] text-slate-700 dark:text-slate-200 hover:bg-slate-100 text-[11px] font-semibold transition cursor-pointer">
                                                 {{ __('Berhalangan / Reschedule') }}
                                             </button>
-                                            @if (! empty($interviewHrdWaUrls[$appActiveInterview->id]))
-                                                <a href="{{ $interviewHrdWaUrls[$appActiveInterview->id] }}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 text-[11px] font-semibold transition">
-                                                    {{ __('WA HRD') }}
-                                                </a>
-                                            @endif
+                                        @elseif ($isMissedApp && !$hasSubmittedMissedClarification)
+                                            <button type="button"
+                                                @click="openResponseClientModal({{ $appActiveInterview->id }}, @js($app->job->title ?? ''), 'reschedule_requested', true)"
+                                                class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-bold transition cursor-pointer">
+                                                {{ __('Kirim Klarifikasi / Reschedule') }}
+                                            </button>
+                                        @endif
+                                        @if (($appActiveInterview->canConfirmAttendance() || $isMissedApp) && ! empty($interviewHrdWaUrls[$appActiveInterview->id]))
+                                            <a href="{{ $interviewDirectWaUrls[$appActiveInterview->id] ?? $interviewHrdWaUrls[$appActiveInterview->id] }}"
+                                               data-track-url="{{ $interviewHrdWaUrls[$appActiveInterview->id] }}"
+                                               onclick="if (this.dataset.trackUrl) { fetch(this.dataset.trackUrl, { keepalive: true }).catch(function () {}); }"
+                                               target="_blank"
+                                               rel="noopener noreferrer"
+                                               class="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 text-[11px] font-semibold transition">
+                                                {{ $isMissedApp ? __('Klarifikasi via WA HRD') : __('WA HRD') }}
+                                            </a>
                                         @endif
                                     </div>
                                 </div>
                             </div>
 
-                            @if ($isOnlineInt && $appActiveInterview->meeting_link)
+                            @if (!$isMissedApp && $isOnlineInt && $appActiveInterview->meeting_link)
                                 <div class="pt-1 sm:pt-0 shrink-0 w-full sm:w-auto">
                                     <a href="{{ $appActiveInterview->meeting_link }}" target="_blank" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-[#93F514] dark:hover:bg-[#82dc12] dark:text-black text-xs font-bold rounded-xl shadow-xs transition active:scale-[0.99] text-center">
                                         <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -1265,6 +1386,9 @@
                                         @php
                                             $isModalOnline = !empty($interview->meeting_link) || str_contains(strtolower($interview->location ?? ''), 'online');
                                             $isModalActive = in_array($interview->status, ['Scheduled', 'Rescheduled']);
+                                            $isModalMissed = $interview->canSubmitMissedClarification();
+                                            $modalConfStatus = $interview->confirmation_status ?? 'pending';
+                                            $hasModalClarified = $isModalMissed && in_array($modalConfStatus, ['reschedule_requested', 'declined'], true);
                                             $intModalDate = \Carbon\Carbon::parse($interview->interview_date);
                                             $modalStatusLabel = match($interview->status) {
                                                 'Scheduled' => __('Terjadwal'),
@@ -1274,10 +1398,10 @@
                                                 default => $interview->status,
                                             };
                                         @endphp
-                                        <div wire:key="modal-interview-{{ $interview->id }}" class="p-3.5 sm:p-4 rounded-2xl border {{ $isModalActive ? 'bg-gradient-to-br from-blue-50/70 via-slate-50/50 to-white dark:from-[#14203A] dark:via-[#111B32] dark:to-[#0D1527] border-blue-200 dark:border-[#1D2E54] ring-2 ring-blue-500/10' : 'bg-slate-50 dark:bg-[#14203A] border-slate-100 dark:border-[#1D2E54]' }} space-y-3">
+                                        <div wire:key="modal-interview-{{ $interview->id }}" class="p-3.5 sm:p-4 rounded-2xl border {{ $isModalMissed ? 'bg-rose-50/50 dark:bg-[#191426] border-rose-200 dark:border-rose-900/50' : ($isModalActive ? 'bg-gradient-to-br from-blue-50/70 via-slate-50/50 to-white dark:from-[#14203A] dark:via-[#111B32] dark:to-[#0D1527] border-blue-200 dark:border-[#1D2E54] ring-2 ring-blue-500/10' : 'bg-slate-50 dark:bg-[#14203A] border-slate-100 dark:border-[#1D2E54]') }} space-y-3">
                                             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2">
                                                 <span class="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                                                    <svg class="w-4 h-4 text-blue-600 dark:text-[#93F514] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <svg class="w-4 h-4 {{ $isModalMissed ? 'text-rose-600' : 'text-blue-600 dark:text-[#93F514]' }} shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                                                     </svg>
                                                     <span>{{ $intModalDate->translatedFormat('l, d F Y • H:i') }} WIB</span>
@@ -1286,9 +1410,15 @@
                                                     <span class="px-2 py-0.5 text-[10px] font-semibold rounded-md {{ $isModalOnline ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-[#93F514] border border-emerald-200 dark:border-emerald-800' : 'bg-slate-100 dark:bg-[#1D2E54] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700' }}">
                                                         {{ $isModalOnline ? __('Online Video') : __('Tatap Muka') }}
                                                     </span>
-                                                    <span class="px-2.5 py-0.5 text-[10px] font-extrabold rounded-full {{ $interview->status === 'Completed' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-[#93F514]' : ($isModalActive ? 'bg-blue-600 text-white dark:bg-[#93F514] dark:text-black' : 'bg-slate-200 dark:bg-[#0D1527] text-slate-700 dark:text-slate-300') }}">
-                                                        {{ $modalStatusLabel }}
-                                                    </span>
+                                                    @if ($isModalMissed)
+                                                        <span class="px-2.5 py-0.5 text-[10px] font-extrabold rounded-full bg-rose-600 text-white">
+                                                            {{ __('Terlewat') }}
+                                                        </span>
+                                                    @else
+                                                        <span class="px-2.5 py-0.5 text-[10px] font-extrabold rounded-full {{ $interview->status === 'Completed' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-[#93F514]' : ($isModalActive ? 'bg-blue-600 text-white dark:bg-[#93F514] dark:text-black' : 'bg-slate-200 dark:bg-[#0D1527] text-slate-700 dark:text-slate-300') }}">
+                                                            {{ $modalStatusLabel }}
+                                                        </span>
+                                                    @endif
                                                 </div>
                                             </div>
 
@@ -1344,19 +1474,51 @@
                                                         </button>
                                                     @endif
                                                     <button type="button"
-                                                        @click="openResponseClientModal({{ $interview->id }}, @js($selectedApplication->job->title ?? ''), 'reschedule_requested')"
+                                                        @click="openResponseClientModal({{ $interview->id }}, @js($selectedApplication->job->title ?? ''), 'reschedule_requested', false)"
                                                         class="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800 text-xs font-semibold transition cursor-pointer">
                                                         {{ __('Berhalangan / Reschedule') }}
                                                     </button>
                                                     @if (! empty($interviewHrdWaUrls[$interview->id]))
-                                                        <a href="{{ $interviewHrdWaUrls[$interview->id] }}" target="_blank" rel="noopener noreferrer" class="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold transition">
+                                                        <a href="{{ $interviewDirectWaUrls[$interview->id] ?? $interviewHrdWaUrls[$interview->id] }}"
+                                                           data-track-url="{{ $interviewHrdWaUrls[$interview->id] }}"
+                                                           onclick="if (this.dataset.trackUrl) { fetch(this.dataset.trackUrl, { keepalive: true }).catch(function () {}); }"
+                                                           target="_blank"
+                                                           rel="noopener noreferrer"
+                                                           class="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold transition">
                                                             {{ __('WA HRD') }} (+{{ $hrdWaNumber }})
                                                         </a>
                                                     @endif
                                                 </div>
+                                            @elseif ($isModalMissed)
+                                                <div class="space-y-2">
+                                                    @if (!$hasModalClarified)
+                                                        <p class="text-[11px] text-rose-700 dark:text-rose-300 font-medium">
+                                                            {{ __('Jadwal wawancara telah terlewat. Kirim klarifikasi melalui sistem atau hubungi WhatsApp HRD bila ingin mengajukan jadwal ulang.') }}
+                                                        </p>
+                                                    @endif
+                                                    <div class="flex flex-wrap items-center gap-2">
+                                                        @if (!$hasModalClarified)
+                                                            <button type="button"
+                                                                @click="openResponseClientModal({{ $interview->id }}, @js($selectedApplication->job->title ?? ''), 'reschedule_requested', true)"
+                                                                class="px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition cursor-pointer">
+                                                                {{ __('Kirim Klarifikasi / Reschedule') }}
+                                                            </button>
+                                                        @endif
+                                                        @if (! empty($interviewHrdWaUrls[$interview->id]))
+                                                            <a href="{{ $interviewDirectWaUrls[$interview->id] ?? $interviewHrdWaUrls[$interview->id] }}"
+                                                               data-track-url="{{ $interviewHrdWaUrls[$interview->id] }}"
+                                                               onclick="if (this.dataset.trackUrl) { fetch(this.dataset.trackUrl, { keepalive: true }).catch(function () {}); }"
+                                                               target="_blank"
+                                                               rel="noopener noreferrer"
+                                                               class="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold transition">
+                                                                {{ __('Klarifikasi via WA HRD') }} (+{{ $hrdWaNumber }})
+                                                            </a>
+                                                        @endif
+                                                    </div>
+                                                </div>
                                             @endif
 
-                                            @if ($isModalOnline && $interview->meeting_link)
+                                            @if (!$isModalMissed && $isModalOnline && $interview->meeting_link)
                                                 <div class="pt-1">
                                                     <a href="{{ $interview->meeting_link }}" target="_blank" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-[#93F514] dark:hover:bg-[#82dc12] dark:text-black font-bold text-xs rounded-xl shadow-xs transition active:scale-[0.99] text-center">
                                                         <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -1731,7 +1893,8 @@
             <div class="relative transform overflow-hidden rounded-2xl bg-white dark:bg-[#0D1527] text-left shadow-2xl transition-all sm:my-8 w-full sm:max-w-md border border-slate-200/80 dark:border-[#1D2E54]">
                 <div class="px-6 pt-5 pb-4 border-b border-slate-100 dark:border-[#1D2E54]/60 flex items-center justify-between">
                     <div>
-                        <h3 class="text-base font-bold text-slate-900 dark:text-white" id="modal-title-interview-response">
+                        <h3 class="text-base font-bold text-slate-900 dark:text-white" id="modal-title-interview-response"
+                            x-text="responseClient.isMissed ? @js(__('Klarifikasi Jadwal Wawancara Terlewat')) : @js(__('Konfirmasi Kehadiran Wawancara'))">
                             {{ __('Konfirmasi Kehadiran Wawancara') }}
                         </h3>
                         <p class="text-xs text-slate-500 dark:text-[#93A5C9] font-medium mt-0.5" x-text="responseClient.jobTitle"></p>
@@ -1752,22 +1915,27 @@
                             <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-[#1D2E54] cursor-pointer">
                                 <input type="radio" x-model="responseClient.decision" value="reschedule_requested" class="mt-0.5 text-amber-600">
                                 <span class="text-xs">
-                                    <strong class="block text-slate-900 dark:text-white">{{ __('Ajukan Jadwal Ulang (Reschedule)') }}</strong>
-                                    <span class="text-slate-500 dark:text-slate-400">{{ __('Saya ingin mengikuti wawancara namun berhalangan di jadwal saat ini.') }}</span>
+                                    <strong class="block text-slate-900 dark:text-white"
+                                        x-text="responseClient.isMissed ? @js(__('Klarifikasi & Ajukan Jadwal Ulang (Reschedule)')) : @js(__('Ajukan Jadwal Ulang (Reschedule)'))"></strong>
+                                    <span class="text-slate-500 dark:text-slate-400"
+                                        x-text="responseClient.isMissed ? @js(__('Saya terlewat mengikuti wawancara dan memohon kesempatan penjadwalan ulang.')) : @js(__('Saya ingin mengikuti wawancara namun berhalangan di jadwal saat ini.'))"></span>
                                 </span>
                             </label>
                             <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-[#1D2E54] cursor-pointer">
                                 <input type="radio" x-model="responseClient.decision" value="declined" class="mt-0.5 text-rose-600">
                                 <span class="text-xs">
-                                    <strong class="block text-slate-900 dark:text-white">{{ __('Tidak Dapat Hadir') }}</strong>
-                                    <span class="text-slate-500 dark:text-slate-400">{{ __('Saya tidak dapat mengikuti sesi wawancara ini.') }}</span>
+                                    <strong class="block text-slate-900 dark:text-white"
+                                        x-text="responseClient.isMissed ? @js(__('Klarifikasi Tidak Dapat Hadir')) : @js(__('Tidak Dapat Hadir'))"></strong>
+                                    <span class="text-slate-500 dark:text-slate-400"
+                                        x-text="responseClient.isMissed ? @js(__('Saya menyampaikan klarifikasi bahwa saya tidak dapat melanjutkan sesi wawancara ini.')) : @js(__('Saya tidak dapat mengikuti sesi wawancara ini.'))"></span>
                                 </span>
                             </label>
                         </div>
 
                         <div class="space-y-1.5">
                             <label for="interviewResponseNotes" class="block text-xs font-semibold text-slate-700 dark:text-slate-200">
-                                {{ __('Alasan / Usulan Jadwal Pengganti') }} <span class="text-rose-500">*</span>
+                                <span x-text="responseClient.isMissed ? @js(__('Alasan Terlewat / Usulan Jadwal Pengganti')) : @js(__('Alasan / Usulan Jadwal Pengganti'))"></span>
+                                <span class="text-rose-500">*</span>
                             </label>
                             <textarea id="interviewResponseNotes" x-model="responseClient.notes" rows="3" required minlength="5" maxlength="500"
                                 class="w-full text-xs rounded-xl border border-slate-200 dark:border-[#1D2E54] bg-slate-50 dark:bg-[#14203A] text-slate-900 dark:text-white p-3 focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition resize-none"

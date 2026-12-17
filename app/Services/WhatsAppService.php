@@ -79,14 +79,22 @@ class WhatsAppService
             ? $schedule->interview_date->copy()->timezone('Asia/Jakarta')->translatedFormat('l, d F Y \p\u\k\u\l H:i') . ' WIB'
             : '-';
 
-        $effectiveDecision = $decision ?? ($schedule->confirmation_status ?: 'confirmed');
+        $isMissed = $schedule->isMissed() && $decision !== 'confirmed';
+        $effectiveDecision = $decision ?? ($isMissed && in_array($schedule->confirmation_status, [null, '', 'pending', 'confirmed'], true)
+            ? 'missed_clarification'
+            : ($schedule->confirmation_status ?: 'confirmed'));
         $effectiveNotes = $notes ?? $schedule->confirmation_notes;
+
+        $introLine = $isMissed
+            ? "Saya *{$candidateName}* ingin menyampaikan klarifikasi terkait jadwal wawancara yang telah terlewat:"
+            : "Saya *{$candidateName}* ingin mengonfirmasi kehadiran wawancara:";
 
         $statusLabel = match ($effectiveDecision) {
             'confirmed'            => 'HADIR',
-            'reschedule_requested' => 'MOHON JADWAL ULANG (RESCHEDULE)',
-            'declined'             => 'TIDAK DAPAT HADIR',
-            default                => 'KONFIRMASI KEHADIRAN',
+            'reschedule_requested' => $isMissed ? 'KLARIFIKASI TERLEWAT & MOHON JADWAL ULANG' : 'MOHON JADWAL ULANG (RESCHEDULE)',
+            'declined'             => $isMissed ? 'KLARIFIKASI TERLEWAT (TIDAK DAPAT HADIR)' : 'TIDAK DAPAT HADIR',
+            'missed_clarification' => 'KLARIFIKASI JADWAL TERLEWAT',
+            default                => $isMissed ? 'KLARIFIKASI JADWAL TERLEWAT' : 'KONFIRMASI KEHADIRAN',
         };
 
         $notesLine = ! empty(trim((string) $effectiveNotes))
@@ -96,7 +104,7 @@ class WhatsAppService
         return <<<TEXT
 Halo Tim HRD {$companyName},
 
-Saya *{$candidateName}* ingin mengonfirmasi kehadiran wawancara:
+{$introLine}
 - Posisi: {$jobTitle}
 - Jadwal: {$dateText}
 - Status Kehadiran: *{$statusLabel}*{$notesLine}
@@ -108,12 +116,13 @@ TEXT;
     public function buildApplicantReplyToHrdWaUrl(
         InterviewSchedule $schedule,
         ?string $decision = null,
-        ?string $notes = null
+        ?string $notes = null,
+        ?string $hrdPhone = null
     ): string {
-        $hrdPhone = $this->getHrdWhatsappNumber();
+        $resolvedPhone = $this->normalizePhone($hrdPhone) ?: $this->getHrdWhatsappNumber();
         $message = $this->buildApplicantReplyToHrdWaMessage($schedule, $decision, $notes);
 
-        return 'https://wa.me/' . $hrdPhone . '?text=' . rawurlencode($message);
+        return 'https://wa.me/' . $resolvedPhone . '?text=' . rawurlencode($message);
     }
 
     public function buildInterviewInvitationMessage(

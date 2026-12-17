@@ -160,6 +160,27 @@ class InterviewSchedule extends Model
         return true;
     }
 
+    public function isMissed(): bool
+    {
+        return in_array($this->status, ['Scheduled', 'Rescheduled'], true)
+            && $this->interview_date !== null
+            && $this->interview_date->copy()->addHours(4)->isPast();
+    }
+
+    public function canSubmitMissedClarification(): bool
+    {
+        if (! $this->isMissed()) {
+            return false;
+        }
+
+        $appStatus = strtolower((string) ($this->jobApplication?->status ?? ''));
+        if (in_array($appStatus, ['accepted', 'rejected', 'withdrawn', 'dibatalkan'], true)) {
+            return false;
+        }
+
+        return true;
+    }
+
     /**
      * Record candidate attendance confirmation and append an audit trail entry.
      */
@@ -173,6 +194,8 @@ class InterviewSchedule extends Model
         if ($cleanNotes === '') {
             $cleanNotes = null;
         }
+
+        $isMissedClarification = $this->isMissed() && $decision !== 'confirmed';
 
         $updates = [
             'confirmation_status'  => $decision,
@@ -191,8 +214,12 @@ class InterviewSchedule extends Model
             $channelText = $this->confirmation_channel_label ?? ucfirst($channel);
             $statusText = match ($decision) {
                 'confirmed'            => 'Kandidat mengonfirmasi HADIR wawancara',
-                'declined'             => 'Kandidat menyatakan TIDAK DAPAT HADIR wawancara',
-                'reschedule_requested' => 'Kandidat mengajukan JADWAL ULANG wawancara',
+                'declined'             => $isMissedClarification
+                    ? 'Kandidat mengirim KLARIFIKASI JADWAL TERLEWAT (tidak dapat hadir)'
+                    : 'Kandidat menyatakan TIDAK DAPAT HADIR wawancara',
+                'reschedule_requested' => $isMissedClarification
+                    ? 'Kandidat mengirim KLARIFIKASI JADWAL TERLEWAT & mengajukan JADWAL ULANG wawancara'
+                    : 'Kandidat mengajukan JADWAL ULANG wawancara',
                 default                => 'Konfirmasi kehadiran diperbarui',
             };
 

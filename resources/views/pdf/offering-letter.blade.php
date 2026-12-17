@@ -71,14 +71,17 @@
         }
 
         .brand-logo-cell {
-            width: 34px;
+            width: 1%;
+            white-space: nowrap;
             vertical-align: middle;
-            padding-right: 8px;
+            padding-right: 10px;
         }
 
         .company-logo {
-            max-height: 26px;
-            max-width: 90px;
+            max-height: 46px;
+            max-width: 130px;
+            width: auto;
+            height: auto;
             display: block;
         }
 

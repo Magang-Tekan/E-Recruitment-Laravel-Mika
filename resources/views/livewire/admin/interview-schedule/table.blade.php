@@ -532,77 +532,92 @@
                 </div>
             </div>
 
-            <!-- Quick Filter Badges (Time, Type, Status) -->
-            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                    <span class="text-[11px] font-bold text-gray-400 uppercase mr-1">Waktu:</span>
-                    <button type="button" wire:click="$set('timeFilter', 'all')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $timeFilter === 'all' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-800' }}">
-                        Semua
-                    </button>
-                    <button type="button" wire:click="$set('timeFilter', 'today')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $timeFilter === 'today' ? 'bg-amber-500 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-800' }}">
-                        Hari Ini
-                    </button>
-                    <button type="button" wire:click="$set('timeFilter', 'upcoming')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $timeFilter === 'upcoming' ? 'bg-blue-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-800' }}">
-                        Mendatang
-                    </button>
+            <!-- Quick Filter Badges (2x2 Aligned Filter Grid) -->
+            <div class="pt-2.5 border-t border-gray-100 dark:border-slate-800/80 space-y-2">
+                <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.22fr)] gap-2.5">
+                    <!-- Group 1: Waktu -->
+                    <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/75 dark:border-slate-700/60 px-3 py-1.5">
+                        <span class="text-[10.5px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap w-[68px] shrink-0">Waktu</span>
+                        <div class="flex flex-wrap items-center gap-1">
+                            <button type="button" wire:click="$set('timeFilter', 'all')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap transition cursor-pointer {{ $timeFilter === 'all' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900/80 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
+                                Semua
+                            </button>
+                            <button type="button" wire:click="$set('timeFilter', 'today')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap transition cursor-pointer {{ $timeFilter === 'today' ? 'bg-amber-500 text-white shadow-xs' : 'bg-white dark:bg-slate-900/80 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
+                                Hari Ini
+                            </button>
+                            <button type="button" wire:click="$set('timeFilter', 'upcoming')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap transition cursor-pointer {{ $timeFilter === 'upcoming' ? 'bg-blue-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900/80 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
+                                Mendatang
+                            </button>
+                        </div>
+                    </div>
 
-                    <div class="h-4 w-px bg-gray-300 dark:bg-slate-700 mx-1 hidden sm:block"></div>
+                    <!-- Group 2: Metode -->
+                    <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/75 dark:border-slate-700/60 px-3 py-1.5">
+                        <span class="text-[10.5px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap w-[72px] shrink-0">Metode</span>
+                        <div class="flex flex-wrap items-center gap-1">
+                            <button type="button" wire:click="$set('typeFilter', 'all')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap transition cursor-pointer {{ $typeFilter === 'all' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900/80 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
+                                Semua
+                            </button>
+                            <button type="button" wire:click="$set('typeFilter', 'online')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap transition cursor-pointer {{ $typeFilter === 'online' ? 'bg-blue-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900/80 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
+                                Online (Video)
+                            </button>
+                            <button type="button" wire:click="$set('typeFilter', 'offline')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap transition cursor-pointer {{ $typeFilter === 'offline' ? 'bg-purple-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900/80 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
+                                Tatap Muka
+                            </button>
+                        </div>
+                    </div>
 
-                    <span class="text-[11px] font-bold text-gray-400 uppercase mr-1">Metode:</span>
-                    <button type="button" wire:click="$set('typeFilter', 'all')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $typeFilter === 'all' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-800' }}">
-                        Semua
-                    </button>
-                    <button type="button" wire:click="$set('typeFilter', 'online')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $typeFilter === 'online' ? 'bg-blue-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-800' }}">
-                        Online (Video)
-                    </button>
-                    <button type="button" wire:click="$set('typeFilter', 'offline')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $typeFilter === 'offline' ? 'bg-purple-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-800' }}">
-                        Tatap Muka
-                    </button>
+                    <!-- Group 3: Keputusan -->
+                    <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/75 dark:border-slate-700/60 px-3 py-1.5">
+                        <span class="text-[10.5px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap w-[68px] shrink-0">Keputusan</span>
+                        <div class="flex flex-wrap items-center gap-1">
+                            <button type="button" wire:click="$set('statusFilter', '')" class="px-2 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap transition cursor-pointer {{ $statusFilter === '' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900/80 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
+                                Semua
+                            </button>
+                            <button type="button" wire:click="$set('statusFilter', 'Accepted')" class="px-2 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap transition cursor-pointer {{ $statusFilter === 'Accepted' ? 'bg-emerald-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900/80 text-emerald-700 dark:text-emerald-400 border border-slate-200/80 dark:border-slate-700/80 hover:bg-emerald-50 dark:hover:bg-emerald-950/40' }}">
+                                Lolos (Diterima)
+                            </button>
+                            <button type="button" wire:click="$set('statusFilter', 'Rejected')" class="px-2 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap transition cursor-pointer {{ $statusFilter === 'Rejected' ? 'bg-rose-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900/80 text-rose-700 dark:text-rose-400 border border-slate-200/80 dark:border-slate-700/80 hover:bg-rose-50 dark:hover:bg-rose-950/40' }}">
+                                Tidak Lolos
+                            </button>
+                            <button type="button" wire:click="$set('statusFilter', 'Scheduled')" class="px-2 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap transition cursor-pointer {{ $statusFilter === 'Scheduled' ? 'bg-blue-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900/80 text-blue-700 dark:text-blue-400 border border-slate-200/80 dark:border-slate-700/80 hover:bg-blue-50 dark:hover:bg-blue-950/40' }}">
+                                Terjadwal
+                            </button>
+                        </div>
+                    </div>
 
-                    <div class="h-4 w-px bg-gray-300 dark:bg-slate-700 mx-1 hidden sm:block"></div>
-
-                    <span class="text-[11px] font-bold text-gray-400 uppercase mr-1">Keputusan:</span>
-                    <button type="button" wire:click="$set('statusFilter', '')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $statusFilter === '' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-800' }}">
-                        Semua
-                    </button>
-                    <button type="button" wire:click="$set('statusFilter', 'Accepted')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $statusFilter === 'Accepted' ? 'bg-emerald-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40' }}">
-                        Lolos (Diterima)
-                    </button>
-                    <button type="button" wire:click="$set('statusFilter', 'Rejected')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $statusFilter === 'Rejected' ? 'bg-rose-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-950/40' }}">
-                        Tidak Lolos
-                    </button>
-                    <button type="button" wire:click="$set('statusFilter', 'Scheduled')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $statusFilter === 'Scheduled' ? 'bg-blue-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800 hover:bg-blue-50 dark:hover:bg-blue-950/40' }}">
-                        Terjadwal
-                    </button>
-
-                    <div class="h-4 w-px bg-gray-300 dark:bg-slate-700 mx-1 hidden sm:block"></div>
-
-                    <span class="text-[11px] font-bold text-gray-400 uppercase mr-1">Konfirmasi:</span>
-                    <button type="button" wire:click="$set('confirmationFilter', '')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $confirmationFilter === '' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-800' }}">
-                        Semua
-                    </button>
-                    <button type="button" wire:click="$set('confirmationFilter', 'confirmed')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $confirmationFilter === 'confirmed' ? 'bg-emerald-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40' }}">
-                        Hadir ({{ $stats['confirmed'] }})
-                    </button>
-                    <button type="button" wire:click="$set('confirmationFilter', 'pending')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $confirmationFilter === 'pending' ? 'bg-amber-500 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800 hover:bg-amber-50 dark:hover:bg-amber-950/40' }}">
-                        Menunggu ({{ $stats['pending_confirmation'] }})
-                    </button>
-                    <button type="button" wire:click="$set('confirmationFilter', 'reschedule_requested')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $confirmationFilter === 'reschedule_requested' ? 'bg-orange-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-orange-700 dark:text-orange-400 border border-orange-200 dark:border-orange-800 hover:bg-orange-50 dark:hover:bg-orange-950/40' }}">
-                        Reschedule
-                    </button>
-                    <button type="button" wire:click="$set('confirmationFilter', 'declined')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg transition cursor-pointer {{ $confirmationFilter === 'declined' ? 'bg-rose-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-950/40' }}">
-                        Berhalangan
-                    </button>
+                    <!-- Group 4: Konfirmasi -->
+                    <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/75 dark:border-slate-700/60 px-3 py-1.5">
+                        <span class="text-[10.5px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap w-[72px] shrink-0">Konfirmasi</span>
+                        <div class="flex flex-wrap items-center gap-1">
+                            <button type="button" wire:click="$set('confirmationFilter', '')" class="px-2 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap transition cursor-pointer {{ $confirmationFilter === '' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900/80 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
+                                Semua
+                            </button>
+                            <button type="button" wire:click="$set('confirmationFilter', 'confirmed')" class="px-2 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap transition cursor-pointer {{ $confirmationFilter === 'confirmed' ? 'bg-emerald-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900/80 text-emerald-700 dark:text-emerald-400 border border-slate-200/80 dark:border-slate-700/80 hover:bg-emerald-50 dark:hover:bg-emerald-950/40' }}">
+                                Hadir ({{ $stats['confirmed'] }})
+                            </button>
+                            <button type="button" wire:click="$set('confirmationFilter', 'pending')" class="px-2 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap transition cursor-pointer {{ $confirmationFilter === 'pending' ? 'bg-amber-500 text-white shadow-xs' : 'bg-white dark:bg-slate-900/80 text-amber-700 dark:text-amber-400 border border-slate-200/80 dark:border-slate-700/80 hover:bg-amber-50 dark:hover:bg-amber-950/40' }}">
+                                Menunggu ({{ $stats['pending_confirmation'] }})
+                            </button>
+                            <button type="button" wire:click="$set('confirmationFilter', 'reschedule_requested')" class="px-2 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap transition cursor-pointer {{ $confirmationFilter === 'reschedule_requested' ? 'bg-orange-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900/80 text-orange-700 dark:text-orange-400 border border-slate-200/80 dark:border-slate-700/80 hover:bg-orange-50 dark:hover:bg-orange-950/40' }}">
+                                Reschedule
+                            </button>
+                            <button type="button" wire:click="$set('confirmationFilter', 'declined')" class="px-2 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap transition cursor-pointer {{ $confirmationFilter === 'declined' ? 'bg-rose-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900/80 text-rose-700 dark:text-rose-400 border border-slate-200/80 dark:border-slate-700/80 hover:bg-rose-50 dark:hover:bg-rose-950/40' }}">
+                                Berhalangan
+                            </button>
+                        </div>
+                    </div>
                 </div>
 
-                <!-- Reset Filter Button -->
                 @if ($search || $companyFilter || $jobFilter || $interviewerFilter || $statusFilter || $confirmationFilter || $timeFilter !== 'all' || $typeFilter !== 'all')
-                    <button type="button" wire:click="resetFilters" class="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline inline-flex items-center gap-1 cursor-pointer">
-                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                        <span>Reset Filter</span>
-                    </button>
+                    <div class="flex justify-end">
+                        <button type="button" wire:click="resetFilters" class="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline inline-flex items-center gap-1 whitespace-nowrap cursor-pointer">
+                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                            <span>Reset Semua Filter</span>
+                        </button>
+                    </div>
                 @endif
             </div>
         </div>
@@ -867,9 +882,13 @@
                                         </span>
                                     @endif
 
+                                    @php
+                                        $emailConfirmed = $confStatus !== 'pending' && $schedule->confirmation_channel === 'email';
+                                    @endphp
                                     <div class="flex items-center gap-1.5 text-[10px] font-semibold">
-                                        <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border {{ $schedule->email_invitation_sent_at ? 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300' : 'bg-gray-50 dark:bg-slate-800 border-gray-200 dark:border-slate-700 text-gray-400' }}">
-                                            Email {{ $schedule->email_invitation_sent_at ? '✓' : '•' }}
+                                        <span title="{{ $emailConfirmed ? 'Pelamar sudah mengonfirmasi melalui Email' : ($schedule->email_invitation_sent_at ? 'Undangan email terkirim (belum dikonfirmasi pelamar)' : 'Undangan email belum dikirim') }}"
+                                              class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border {{ $emailConfirmed ? 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300' : 'bg-gray-50 dark:bg-slate-800 border-gray-200 dark:border-slate-700 text-gray-500 dark:text-slate-400' }}">
+                                            Email {{ $emailConfirmed ? '✓' : '•' }}
                                         </span>
 
                                         @if ($isAdmin)
@@ -1215,9 +1234,13 @@
                                             ({{ $schedule->confirmation_channel_label }})
                                         @endif
                                     </span>
+                                    @php
+                                        $mobileEmailConfirmed = $mobileConfStatus !== 'pending' && $schedule->confirmation_channel === 'email';
+                                    @endphp
                                     <div class="flex items-center gap-1.5 text-[10px] font-semibold">
-                                        <span class="text-gray-500 dark:text-gray-400">
-                                            Email {{ $schedule->email_invitation_sent_at ? '✓' : '•' }}
+                                        <span title="{{ $mobileEmailConfirmed ? 'Pelamar sudah mengonfirmasi melalui Email' : ($schedule->email_invitation_sent_at ? 'Undangan email terkirim (belum dikonfirmasi pelamar)' : 'Undangan email belum dikirim') }}"
+                                              class="{{ $mobileEmailConfirmed ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-500 dark:text-gray-400' }}">
+                                            Email {{ $mobileEmailConfirmed ? '✓' : '•' }}
                                         </span>
                                         @if ($isAdmin)
                                             <button type="button"

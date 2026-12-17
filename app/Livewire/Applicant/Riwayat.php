@@ -245,10 +245,15 @@ class Riwayat extends Component
         );
 
         $token = $schedule->ensureConfirmationToken();
+        $waService = app(WhatsAppService::class);
         session()->flash('interview_wa_hrd_url', route('interview.wa_hrd', [
             'token'    => $token,
             'decision' => 'confirmed',
         ]));
+        session()->flash('interview_wa_hrd_direct_url', $waService->buildApplicantReplyToHrdWaUrl(
+            $schedule,
+            'confirmed'
+        ));
         session()->flash('interview_confirm_success', __('Kehadiran wawancara Anda untuk posisi :title berhasil dikonfirmasi.', [
             'title' => $schedule->jobApplication?->job?->title ?? '',
         ]));
@@ -267,7 +272,7 @@ class Riwayat extends Component
             })
             ->find($scheduleId);
 
-        if (! $schedule || ! $schedule->canConfirmAttendance()) {
+        if (! $schedule || (! $schedule->canConfirmAttendance() && ! $schedule->canSubmitMissedClarification())) {
             session()->flash('error', __('Jadwal wawancara tidak ditemukan atau sudah tidak aktif untuk dikonfirmasi.'));
             return;
         }
@@ -339,13 +344,14 @@ class Riwayat extends Component
             })
             ->find($scheduleId);
 
-        if (! $schedule || ! $schedule->canConfirmAttendance()) {
+        if (! $schedule || (! $schedule->canConfirmAttendance() && ! $schedule->canSubmitMissedClarification())) {
             session()->flash('error', __('Jadwal wawancara sudah tidak aktif atau tidak ditemukan.'));
             $this->closeInterviewResponseModal();
             return false;
         }
 
         $trimmedNotes = trim($notes);
+        $wasMissed = $schedule->isMissed();
 
         $schedule->recordAttendanceConfirmation(
             decision: $decision,
@@ -355,12 +361,20 @@ class Riwayat extends Component
         );
 
         $token = $schedule->ensureConfirmationToken();
+        $waService = app(WhatsAppService::class);
         session()->flash('interview_wa_hrd_url', route('interview.wa_hrd', [
             'token'    => $token,
             'decision' => $decision,
             'notes'    => $trimmedNotes,
         ]));
-        session()->flash('interview_confirm_success', __('Tanggapan konfirmasi wawancara Anda berhasil dikirim ke tim HR.'));
+        session()->flash('interview_wa_hrd_direct_url', $waService->buildApplicantReplyToHrdWaUrl(
+            $schedule,
+            $decision,
+            $trimmedNotes
+        ));
+        session()->flash('interview_confirm_success', $wasMissed
+            ? __('Klarifikasi jadwal wawancara terlewat untuk posisi :title berhasil dikirim ke tim HR.', ['title' => $schedule->jobApplication?->job?->title ?? ''])
+            : __('Tanggapan konfirmasi wawancara Anda berhasil dikirim ke tim HR.'));
 
         return true;
     }
@@ -466,6 +480,25 @@ class Riwayat extends Component
             ->orderBy('interview_date', 'asc')
             ->get();
 
+            // Ambil jadwal wawancara yang sudah terlewat (>4 jam) dan belum diberi klarifikasi oleh pelamar
+            $missedInterviews = \App\Models\InterviewSchedule::with([
+                'jobApplication.job.company',
+                'jobApplication.job.department',
+                'user'
+            ])
+            ->whereHas('jobApplication', function ($q) use ($applicantProfile) {
+                $q->where('profile_id', $applicantProfile->id)
+                    ->whereNotIn('status', ['Accepted', 'accepted', 'Rejected', 'rejected', 'Withdrawn', 'withdrawn', 'dibatalkan']);
+            })
+            ->whereIn('status', ['Scheduled', 'Rescheduled'])
+            ->where('interview_date', '<', now()->subHours(4))
+            ->where(function ($q) {
+                $q->whereNull('confirmation_status')
+                    ->orWhereIn('confirmation_status', ['pending', 'confirmed']);
+            })
+            ->orderBy('interview_date', 'desc')
+            ->get();
+
             if ($this->selectedApplicationId) {
                 $selectedApplication = JobApplication::with([
                     'job.company',
@@ -481,28 +514,59 @@ class Riwayat extends Component
 
         $waService = app(WhatsAppService::class);
         $hrdWaNumber = $waService->getHrdWhatsappNumber();
+        if ($applicantProfile && $user) {
+            $applicantProfile->setRelation('user', $user);
+        }
         $interviewHrdWaUrls = [];
-        foreach (($upcomingInterviews ?? collect()) as $upInt) {
+        $interviewDirectWaUrls = [];
+        foreach (($upcomingInterviews ?? collect())->merge($missedInterviews ?? collect()) as $upInt) {
+            if (isset($interviewHrdWaUrls[$upInt->id])) {
+                continue;
+            }
             $token = $upInt->ensureConfirmationToken();
+            if ($applicantProfile && $upInt->relationLoaded('jobApplication') && $upInt->jobApplication) {
+                $upInt->jobApplication->setRelation('applicantProfile', $applicantProfile);
+            }
             $interviewHrdWaUrls[$upInt->id] = route('interview.wa_hrd', ['token' => $token]);
+            $interviewDirectWaUrls[$upInt->id] = $waService->buildApplicantReplyToHrdWaUrl($upInt, null, null, $hrdWaNumber);
         }
         foreach ($applications as $appItem) {
+            if ($applicantProfile) {
+                $appItem->setRelation('applicantProfile', $applicantProfile);
+            }
             foreach (($appItem->interviewSchedules ?? collect()) as $schedItem) {
-                if (! isset($interviewHrdWaUrls[$schedItem->id]) && $schedItem->canConfirmAttendance()) {
+                $schedItem->setRelation('jobApplication', $appItem);
+                if (! isset($interviewHrdWaUrls[$schedItem->id]) && ($schedItem->canConfirmAttendance() || $schedItem->canSubmitMissedClarification())) {
                     $token = $schedItem->ensureConfirmationToken();
                     $interviewHrdWaUrls[$schedItem->id] = route('interview.wa_hrd', ['token' => $token]);
+                    $interviewDirectWaUrls[$schedItem->id] = $waService->buildApplicantReplyToHrdWaUrl($schedItem, null, null, $hrdWaNumber);
+                }
+            }
+        }
+        if ($selectedApplication) {
+            if ($applicantProfile) {
+                $selectedApplication->setRelation('applicantProfile', $applicantProfile);
+            }
+            foreach (($selectedApplication->interviewSchedules ?? collect()) as $selSched) {
+                $selSched->setRelation('jobApplication', $selectedApplication);
+                if (! isset($interviewHrdWaUrls[$selSched->id]) && ($selSched->canConfirmAttendance() || $selSched->canSubmitMissedClarification())) {
+                    $token = $selSched->ensureConfirmationToken();
+                    $interviewHrdWaUrls[$selSched->id] = route('interview.wa_hrd', ['token' => $token]);
+                    $interviewDirectWaUrls[$selSched->id] = $waService->buildApplicantReplyToHrdWaUrl($selSched, null, null, $hrdWaNumber);
                 }
             }
         }
 
         return view('livewire.applicant.riwayat', [
-            'applications'        => $applications,
-            'selectedApplication' => $selectedApplication,
-            'upcomingInterviews'  => $upcomingInterviews ?? collect(),
-            'stats'               => $stats,
-            'testProgressMap'     => $testProgressMap ?? [],
-            'hrdWaNumber'         => $hrdWaNumber,
-            'interviewHrdWaUrls'  => $interviewHrdWaUrls,
+            'applications'          => $applications,
+            'selectedApplication'   => $selectedApplication,
+            'upcomingInterviews'    => $upcomingInterviews ?? collect(),
+            'missedInterviews'      => $missedInterviews ?? collect(),
+            'stats'                 => $stats,
+            'testProgressMap'       => $testProgressMap ?? [],
+            'hrdWaNumber'           => $hrdWaNumber,
+            'interviewHrdWaUrls'    => $interviewHrdWaUrls,
+            'interviewDirectWaUrls' => $interviewDirectWaUrls,
         ]);
     }
 }

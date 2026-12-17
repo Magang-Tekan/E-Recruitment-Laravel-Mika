@@ -29,6 +29,7 @@
             ? $schedule->interview_date->copy()->timezone('Asia/Jakarta')->translatedFormat('l, d F Y, H:i') . ' WIB'
             : '-';
         $canConfirm = $schedule->canConfirmAttendance();
+        $isMissedClarification = $schedule->canSubmitMissedClarification();
         $currentStatus = $schedule->confirmation_status ?? 'pending';
         $selectedDecision = old('decision', $intent);
     @endphp
@@ -51,7 +52,9 @@
             <div role="status" class="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-sm space-y-3">
                 <p class="font-medium">{{ session('success') }}</p>
                 @if (session('wa_hrd_confirm_url'))
-                    <a href="{{ session('wa_hrd_confirm_url') }}"
+                    <a href="{{ session('wa_hrd_direct_url') ?? session('wa_hrd_confirm_url') }}"
+                       data-track-url="{{ session('wa_hrd_confirm_url') }}"
+                       onclick="if (this.dataset.trackUrl) { fetch(this.dataset.trackUrl, { keepalive: true }).catch(function () {}); }"
                        target="_blank"
                        rel="noopener noreferrer"
                        class="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
@@ -153,31 +156,43 @@
                     @endif
                 </dl>
 
-                @if ($canConfirm)
+                @if ($canConfirm || $isMissedClarification)
+                    @if ($isMissedClarification)
+                        <div class="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-800 dark:text-rose-200 leading-relaxed">
+                            <strong class="block font-bold mb-0.5">Jadwal Wawancara Telah Terlewat</strong>
+                            Waktu wawancara di atas sudah terlewat. Anda tetap dapat mengirim klarifikasi atau mengajukan jadwal ulang melalui formulir di bawah ini, atau menghubungi WhatsApp HRD.
+                        </div>
+                    @endif
                     <form method="POST" action="{{ route('interview.confirm.submit', ['token' => $schedule->confirmation_token]) }}" class="space-y-4" x-data="{ decision: @js($selectedDecision) }">
                         @csrf
                         <input type="hidden" name="channel" value="{{ $channel }}">
 
                         <fieldset class="space-y-2.5">
                             <legend class="text-sm font-bold text-slate-900 dark:text-white mb-2">
-                                Pilih Konfirmasi Kehadiran Anda
+                                {{ $isMissedClarification ? 'Kirim Klarifikasi Wawancara Terlewat' : 'Pilih Konfirmasi Kehadiran Anda' }}
                             </legend>
 
-                            <label class="flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition min-h-[44px]"
-                                   :class="decision === 'confirmed' ? 'border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/30 dark:border-emerald-500' : 'border-slate-200 dark:border-[#1D2E54] hover:border-slate-300'">
-                                <input type="radio" name="decision" value="confirmed" x-model="decision" class="mt-1 text-emerald-600 focus:ring-emerald-500">
-                                <div>
-                                    <span class="block text-sm font-bold text-slate-900 dark:text-white">Saya Konfirmasi Hadir</span>
-                                    <span class="block text-xs text-slate-600 dark:text-slate-300 mt-0.5">Saya bersedia mengikuti wawancara sesuai jadwal di atas.</span>
-                                </div>
-                            </label>
+                            @if ($canConfirm)
+                                <label class="flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition min-h-[44px]"
+                                       :class="decision === 'confirmed' ? 'border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/30 dark:border-emerald-500' : 'border-slate-200 dark:border-[#1D2E54] hover:border-slate-300'">
+                                    <input type="radio" name="decision" value="confirmed" x-model="decision" class="mt-1 text-emerald-600 focus:ring-emerald-500">
+                                    <div>
+                                        <span class="block text-sm font-bold text-slate-900 dark:text-white">Saya Konfirmasi Hadir</span>
+                                        <span class="block text-xs text-slate-600 dark:text-slate-300 mt-0.5">Saya bersedia mengikuti wawancara sesuai jadwal di atas.</span>
+                                    </div>
+                                </label>
+                            @endif
 
                             <label class="flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition min-h-[44px]"
                                    :class="decision === 'reschedule_requested' ? 'border-amber-600 bg-amber-50/70 dark:bg-amber-950/30 dark:border-amber-500' : 'border-slate-200 dark:border-[#1D2E54] hover:border-slate-300'">
                                 <input type="radio" name="decision" value="reschedule_requested" x-model="decision" class="mt-1 text-amber-600 focus:ring-amber-500">
                                 <div>
-                                    <span class="block text-sm font-bold text-slate-900 dark:text-white">Minta Jadwal Ulang (Reschedule)</span>
-                                    <span class="block text-xs text-slate-600 dark:text-slate-300 mt-0.5">Saya berminat hadir namun berhalangan pada waktu yang ditentukan.</span>
+                                    <span class="block text-sm font-bold text-slate-900 dark:text-white">
+                                        {{ $isMissedClarification ? 'Klarifikasi & Minta Jadwal Ulang (Reschedule)' : 'Minta Jadwal Ulang (Reschedule)' }}
+                                    </span>
+                                    <span class="block text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                                        {{ $isMissedClarification ? 'Saya terlewat mengikuti wawancara dan memohon kesempatan jadwal ulang.' : 'Saya berminat hadir namun berhalangan pada waktu yang ditentukan.' }}
+                                    </span>
                                 </div>
                             </label>
 
@@ -185,15 +200,19 @@
                                    :class="decision === 'declined' ? 'border-rose-600 bg-rose-50/70 dark:bg-rose-950/30 dark:border-rose-500' : 'border-slate-200 dark:border-[#1D2E54] hover:border-slate-300'">
                                 <input type="radio" name="decision" value="declined" x-model="decision" class="mt-1 text-rose-600 focus:ring-rose-500">
                                 <div>
-                                    <span class="block text-sm font-bold text-slate-900 dark:text-white">Tidak Dapat Hadir</span>
-                                    <span class="block text-xs text-slate-600 dark:text-slate-300 mt-0.5">Saya tidak dapat mengikuti sesi wawancara ini.</span>
+                                    <span class="block text-sm font-bold text-slate-900 dark:text-white">
+                                        {{ $isMissedClarification ? 'Klarifikasi Tidak Dapat Hadir' : 'Tidak Dapat Hadir' }}
+                                    </span>
+                                    <span class="block text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                                        {{ $isMissedClarification ? 'Saya menyampaikan klarifikasi bahwa saya tidak dapat mengikuti sesi wawancara ini.' : 'Saya tidak dapat mengikuti sesi wawancara ini.' }}
+                                    </span>
                                 </div>
                             </label>
                         </fieldset>
 
                         <div x-show="decision !== 'confirmed'" x-cloak>
                             <label for="confirmation_notes" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                                Alasan / Usulan Waktu Pengganti <span class="text-rose-600">*</span>
+                                {{ $isMissedClarification ? 'Alasan Terlewat / Usulan Waktu Pengganti' : 'Alasan / Usulan Waktu Pengganti' }} <span class="text-rose-600">*</span>
                             </label>
                             <textarea id="confirmation_notes" name="confirmation_notes" rows="3"
                                       :required="decision !== 'confirmed'"
@@ -203,7 +222,7 @@
 
                         <button type="submit"
                                 class="w-full min-h-[44px] px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:ring-offset-2 cursor-pointer">
-                            {{ $currentStatus === 'pending' ? 'Kirim Konfirmasi Kehadiran' : 'Perbarui Konfirmasi Kehadiran' }}
+                            {{ $isMissedClarification ? 'Kirim Klarifikasi Wawancara' : ($currentStatus === 'pending' ? 'Kirim Konfirmasi Kehadiran' : 'Perbarui Konfirmasi Kehadiran') }}
                         </button>
                     </form>
                 @else
@@ -214,7 +233,12 @@
 
                 <div class="pt-3 border-t border-slate-100 dark:border-[#1D2E54] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                     <div class="flex flex-wrap items-center gap-3">
-                        <a href="{{ $waHrdReplyUrl }}" target="_blank" rel="noopener noreferrer" class="font-bold text-emerald-700 dark:text-emerald-300 hover:underline">
+                        <a href="{{ $directWaHrdUrl ?? $waHrdReplyUrl }}"
+                           data-track-url="{{ $waHrdReplyUrl }}"
+                           onclick="if (this.dataset.trackUrl) { fetch(this.dataset.trackUrl, { keepalive: true }).catch(function () {}); }"
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           class="font-bold text-emerald-700 dark:text-emerald-300 hover:underline">
                             Chat WhatsApp HRD (+{{ $hrdWaNumber }})
                         </a>
                         <span class="text-slate-300 dark:text-slate-700">|</span>
