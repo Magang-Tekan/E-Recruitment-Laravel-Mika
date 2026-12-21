@@ -603,7 +603,7 @@
                 $sigPath = $sigMatchIdx === 0 ? $tplAdminSig : ($sigMatchIdx === 1 ? $tplCandidateSig : null);
                 $sigMatchIdx++;
                 if ($sigPath) {
-                    return '<span style="display: block; height: 44pt; margin: 3pt 0 2pt 0;"><img src="' . $sigPath . '" style="max-height: 42pt; width: auto; display: inline-block;"></span>' . $m[2];
+                    return '<span style="display: block; height: 94pt; margin: 4pt 0 2pt 0;"><img src="' . $sigPath . '" style="max-height: 90pt; max-width: 200pt; width: auto; height: auto; display: inline-block;"></span>' . $m[2];
                 }
                 return $m[0];
             },
@@ -707,18 +707,18 @@
                 <td style="width: 50%; vertical-align: top; padding-right: 12pt;">
                     <p style="margin: 0 0 4pt 0; font-weight: bold;">Tanda Tangan Perusahaan</p>
                     @if ($tplAdminSig)
-                        <img src="{{ $tplAdminSig }}" style="max-height: 52pt; width: auto; margin-bottom: 4pt;">
+                        <img src="{{ $tplAdminSig }}" style="max-height: 90pt; max-width: 200pt; width: auto; margin-bottom: 4pt;">
                     @else
-                        <div style="height: 52pt;"></div>
+                        <div style="height: 90pt;"></div>
                     @endif
                     <p style="margin: 0; font-weight: bold;">{{ $offeringLetter->creator?->name ?? 'HR / Management' }}</p>
                 </td>
                 <td style="width: 50%; vertical-align: top; padding-left: 12pt;">
                     <p style="margin: 0 0 4pt 0; font-weight: bold;">Tanda Tangan Kandidat</p>
                     @if ($tplCandidateSig)
-                        <img src="{{ $tplCandidateSig }}" style="max-height: 52pt; width: auto; margin-bottom: 4pt;">
+                        <img src="{{ $tplCandidateSig }}" style="max-height: 90pt; max-width: 200pt; width: auto; margin-bottom: 4pt;">
                     @else
-                        <div style="height: 52pt;"></div>
+                        <div style="height: 90pt;"></div>
                     @endif
                     <p style="margin: 0; font-weight: bold;">{{ $offeringLetter->jobApplication?->applicantProfile?->full_name ?? $offeringLetter->jobApplication?->user?->name ?? 'Kandidat' }}</p>
                     @if ($offeringLetter->signed_at)
