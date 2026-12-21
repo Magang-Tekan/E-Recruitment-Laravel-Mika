@@ -26,7 +26,7 @@ class OfferingLetterView extends Component
 
     public function mount(int $id): void
     {
-        $this->offeringLetter = OfferingLetter::with(['jobApplication.applicantProfile', 'jobApplication.user', 'jobApplication.job.company', 'creator'])
+        $this->offeringLetter = OfferingLetter::with(['jobApplication.applicantProfile', 'jobApplication.user', 'jobApplication.job.company', 'creator', 'template'])
             ->findOrFail($id);
 
         $ownerUserId = $this->offeringLetter->jobApplication?->applicantProfile?->user_id

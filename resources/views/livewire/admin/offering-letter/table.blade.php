@@ -31,6 +31,7 @@
     form: {
         editingId: null,
         job_application_id: '',
+        offering_letter_template_id: '',
         position_title: '',
         employee_type: 'permanent',
         department: '',
@@ -88,6 +89,7 @@
         this.form = {
             editingId: null,
             job_application_id: '',
+            offering_letter_template_id: '',
             position_title: '',
             employee_type: 'permanent',
             department: '',
@@ -131,6 +133,7 @@
         this.form = {
             editingId: payload.id,
             job_application_id: payload.job_application_id ? String(payload.job_application_id) : '',
+            offering_letter_template_id: payload.offering_letter_template_id ? String(payload.offering_letter_template_id) : '',
             position_title: payload.position_title || '',
             employee_type: payload.employee_type || 'permanent',
             department: payload.department || '',
@@ -523,6 +526,7 @@
                             $editPayload = [
                                 'id' => $item->id,
                                 'job_application_id' => $item->job_application_id,
+                                'offering_letter_template_id' => $item->offering_letter_template_id ? (string) $item->offering_letter_template_id : '',
                                 'candidate_label' => $candidateName . ' — ' . ($item->position_title ?: '-'),
                                 'position_title' => $item->position_title,
                                 'employee_type' => $item->effective_employee_type,
@@ -749,6 +753,7 @@
                                 $mobileEditPayload = [
                                     'id' => $item->id,
                                     'job_application_id' => $item->job_application_id,
+                                    'offering_letter_template_id' => $item->offering_letter_template_id ? (string) $item->offering_letter_template_id : '',
                                     'candidate_label' => $candidateName . ' — ' . ($item->position_title ?: '-'),
                                     'position_title' => $item->position_title,
                                     'employee_type' => $item->effective_employee_type,
@@ -836,6 +841,20 @@
                             <span class="text-[11px] text-gray-500 dark:text-slate-400 mt-1 block">Memilih kandidat akan mengisi data Posisi / Jabatan, Departemen, dan Lokasi Kerja secara otomatis dari lamaran pelamar.</span>
                         @endif
                         @error('job_application_id') <span class="text-[11px] text-rose-500 mt-1 block">{{ $message }}</span> @enderror
+                    </div>
+
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">
+                            Template Offering Letter (Opsional)
+                        </label>
+                        <select x-model="form.offering_letter_template_id"
+                                class="w-full rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-300 dark:border-slate-700 text-gray-900 dark:text-white text-xs px-3 py-2.5 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 focus:outline-none">
+                            <option value="">-- Gunakan Layout Default --</option>
+                            @foreach ($templates as $tpl)
+                                <option value="{{ $tpl->id }}">{{ $tpl->name }} {{ $tpl->employee_type ? '(' . $tpl->employee_type . ')' : '' }}</option>
+                            @endforeach
+                        </select>
+                        <span class="text-[11px] text-gray-500 dark:text-slate-400 mt-1 block">Jika dipilih, isi dokumen akan otomatis mengikuti template DOCX-like dengan variabel kandidat.</span>
                     </div>
 
                     <div x-show="Boolean(form.job_application_id)" style="display: none;"

@@ -521,6 +521,214 @@
     </style>
 </head>
 <body>
+@if (!empty($offeringLetter->rendered_content))
+    @php
+        $tpl = $offeringLetter->template;
+        $tplSettings = $tpl?->settings ?? [];
+        $tplPageWidth = (float) ($tplSettings['pageWidthCm'] ?? 21);
+        $tplPageHeight = (float) ($tplSettings['pageHeightCm'] ?? 29.7);
+        if (strtolower((string) ($tplSettings['orientation'] ?? 'portrait')) === 'landscape' && $tplPageWidth < $tplPageHeight) {
+            [$tplPageWidth, $tplPageHeight] = [$tplPageHeight, $tplPageWidth];
+        }
+        $tplMarginTop = (float) ($tplSettings['marginTop'] ?? 2.54);
+        $tplMarginBottom = (float) ($tplSettings['marginBottom'] ?? 2.54);
+        $tplMarginLeft = (float) ($tplSettings['marginLeft'] ?? 2.54);
+        $tplMarginRight = (float) ($tplSettings['marginRight'] ?? 2.54);
+        $tplLineSpacing = $tplSettings['lineSpacing'] ?? '1.15';
+        $tplPageNumberPos = $tplSettings['pageNumberPos'] ?? 'none';
+
+        $resolveLocalImgs = function (?string $html): string {
+            if (empty($html)) {
+                return '';
+            }
+            return preg_replace_callback('/src=(["\'])(\/[^"\']+)\1/i', function ($m) {
+                $rel = ltrim($m[2], '/');
+                if (\Illuminate\Support\Str::startsWith($rel, 'storage/')) {
+                    $p = storage_path('app/public/' . substr($rel, 8));
+                    if (is_file($p)) return 'src="' . $p . '"';
+                }
+                $pub = public_path($rel);
+                if (is_file($pub)) return 'src="' . $pub . '"';
+                return $m[0];
+            }, $html) ?? $html;
+        };
+
+        $estimateImgHeightCm = function (string $html, float $widthCm): float {
+            if (preg_match('/src="([^"]+)"/i', $html, $m) && is_file($m[1])) {
+                $info = @getimagesize($m[1]);
+                if ($info && !empty($info[0]) && !empty($info[1])) {
+                    return round($widthCm * ($info[1] / $info[0]), 2);
+                }
+            }
+            return 0.0;
+        };
+
+        $tplHeaderHtml = (!empty($tplSettings['showHeader']) && !empty($tpl?->header_html)) ? $resolveLocalImgs($tpl->header_html) : '';
+        $tplFooterHtml = (!empty($tplSettings['showFooter']) && !empty($tpl?->footer_html)) ? $resolveLocalImgs($tpl->footer_html) : '';
+        $tplBodyHtml = $resolveLocalImgs($offeringLetter->rendered_content);
+        // Remove editor placeholder red text color in final PDF
+        $tplBodyHtml = preg_replace(
+            '/color:\s*(?:#dc2626|rgb\(\s*220,\s*38,\s*38\s*\))\s*;?/i',
+            'color: #111827;',
+            $tplBodyHtml
+        ) ?? $tplBodyHtml;
+
+        $headerImgH = $tplHeaderHtml ? $estimateImgHeightCm($tplHeaderHtml, $tplPageWidth) : 0.0;
+        $footerImgH = $tplFooterHtml ? $estimateImgHeightCm($tplFooterHtml, $tplPageWidth) : 0.0;
+
+        $effTop = $tplMarginTop;
+        if ($tplHeaderHtml || $tplPageNumberPos === 'top') {
+            $reservedTop = $headerImgH > 0 ? $headerImgH : ($tplHeaderHtml ? 3.5 : 0.8);
+            if ($tplPageNumberPos === 'top') $reservedTop += 0.55;
+            $effTop = max($tplMarginTop, round($reservedTop + 0.15, 2));
+        }
+
+        $effBottom = $tplMarginBottom;
+        if ($tplFooterHtml || $tplPageNumberPos === 'bottom') {
+            $reservedBottom = $footerImgH > 0 ? $footerImgH : ($tplFooterHtml ? 2.4 : 0.8);
+            if ($tplPageNumberPos === 'bottom') $reservedBottom += 0.55;
+            $effBottom = max($tplMarginBottom, round($reservedBottom + 0.2, 2));
+        }
+
+        $tplAdminSig = \App\Models\OfferingLetter::resolvePublicStorageFilePath($offeringLetter->admin_signature_path);
+        $tplCandidateSig = \App\Models\OfferingLetter::resolvePublicStorageFilePath($offeringLetter->signature_path);
+
+        // Inject signatures directly into template signature slots (above ____ lines) when present
+        $sigMatchIdx = 0;
+        $sigSlotCount = 0;
+        $tplBodyHtml = preg_replace_callback(
+            '/(<br\s*\/?>\s*){2,}(_{5,})/i',
+            function ($m) use (&$sigMatchIdx, &$sigSlotCount, $tplAdminSig, $tplCandidateSig) {
+                $sigSlotCount++;
+                $sigPath = $sigMatchIdx === 0 ? $tplAdminSig : ($sigMatchIdx === 1 ? $tplCandidateSig : null);
+                $sigMatchIdx++;
+                if ($sigPath) {
+                    return '<span style="display: block; height: 44pt; margin: 3pt 0 2pt 0;"><img src="' . $sigPath . '" style="max-height: 42pt; width: auto; display: inline-block;"></span>' . $m[2];
+                }
+                return $m[0];
+            },
+            $tplBodyHtml
+        ) ?? $tplBodyHtml;
+        $showFallbackSigStrip = ($sigSlotCount === 0) && ($tplAdminSig || $tplCandidateSig);
+    @endphp
+    <style>
+        @page {
+            margin: {{ $effTop }}cm {{ $tplMarginRight }}cm {{ $effBottom }}cm {{ $tplMarginLeft }}cm;
+        }
+        body {
+            font-family: 'DejaVu Sans', sans-serif;
+            font-size: 10pt;
+            line-height: {{ $tplLineSpacing }};
+            color: #111827;
+            margin: 0;
+            padding: 0;
+        }
+        .tpl-header {
+            position: fixed;
+            top: -{{ $effTop }}cm;
+            left: -{{ $tplMarginLeft }}cm;
+            right: -{{ $tplMarginRight }}cm;
+        }
+        .tpl-footer {
+            position: fixed;
+            bottom: -{{ $effBottom }}cm;
+            left: -{{ $tplMarginLeft }}cm;
+            right: -{{ $tplMarginRight }}cm;
+        }
+        .tpl-header p, .tpl-footer p { margin: 0; }
+        .tpl-header img, .tpl-footer img { width: 100%; height: auto; display: block; }
+        .tpl-page-num {
+            font-size: 8pt;
+            color: #6b7280;
+            text-align: right;
+            line-height: 1.2;
+        }
+        .tpl-page-num-val:after { content: counter(page); }
+        .tpl-body h1 { font-size: 19pt; font-weight: bold; line-height: 1.25; margin: 10pt 0; }
+        .tpl-body h2 { font-size: 14pt; font-weight: bold; line-height: 1.25; margin: 8pt 0; }
+        .tpl-body h3 { font-size: 12pt; font-weight: bold; line-height: 1.25; margin: 6pt 0; }
+        .tpl-body p { margin: 4.5pt 0; }
+        .tpl-body ul { list-style-type: disc; padding-left: 18pt; margin: 4pt 0; }
+        .tpl-body ol { list-style-type: decimal; padding-left: 18pt; margin: 4pt 0; }
+        .tpl-body li p { margin: 1.2pt 0; }
+        .tpl-body table { border-collapse: collapse; width: 100%; margin: 8pt 0; }
+        .tpl-body td, .tpl-body th { border: 1px solid #cbd5e1; padding: 4pt 8pt; vertical-align: top; }
+        .tpl-body td p, .tpl-body th p { margin: 0; }
+        .tpl-body th { background-color: #f8fafc; font-weight: bold; }
+        .tpl-body table[data-sig-grid] { margin-top: 18pt; }
+        .tpl-body table[data-sig-grid] td, .tpl-body table[data-sig-grid] th { border: none !important; padding: 4pt 8pt !important; background: transparent !important; width: 50%; text-align: center !important; }
+        .tpl-body img { max-width: 100%; height: auto; }
+        .tpl-body .page-break,
+        .tpl-body [data-page-break] {
+            page-break-before: always;
+            height: 0;
+            margin: 0;
+            padding: 0;
+            border: 0;
+        }
+        .tpl-sig-strip {
+            margin-top: 16pt;
+            page-break-inside: avoid;
+            border-top: 1px solid #e2e8f0;
+            padding-top: 10pt;
+            font-size: 8.5pt;
+        }
+    </style>
+
+    @if ($tplHeaderHtml || $tplPageNumberPos === 'top')
+        <div class="tpl-header">
+            @if ($tplPageNumberPos === 'top')
+                <div class="tpl-page-num" style="padding: 0.15cm {{ $tplMarginRight }}cm 0.05cm {{ $tplMarginLeft }}cm;">Halaman <span class="tpl-page-num-val"></span></div>
+            @endif
+            @if ($tplHeaderHtml)
+                {!! $tplHeaderHtml !!}
+            @endif
+        </div>
+    @endif
+
+    @if ($tplFooterHtml || $tplPageNumberPos === 'bottom')
+        <div class="tpl-footer">
+            @if ($tplPageNumberPos === 'bottom')
+                <div class="tpl-page-num" style="padding: 0 {{ $tplMarginRight }}cm 0.12cm {{ $tplMarginLeft }}cm;">Halaman <span class="tpl-page-num-val"></span></div>
+            @endif
+            @if ($tplFooterHtml)
+                {!! $tplFooterHtml !!}
+            @endif
+        </div>
+    @endif
+
+    <div class="tpl-body">
+        {!! $tplBodyHtml !!}
+    </div>
+
+    @if ($showFallbackSigStrip)
+        <table class="tpl-sig-strip" style="width: 100%; border-collapse: collapse;">
+            <tr>
+                <td style="width: 50%; vertical-align: top; padding-right: 12pt;">
+                    <p style="margin: 0 0 4pt 0; font-weight: bold;">Tanda Tangan Perusahaan</p>
+                    @if ($tplAdminSig)
+                        <img src="{{ $tplAdminSig }}" style="max-height: 52pt; width: auto; margin-bottom: 4pt;">
+                    @else
+                        <div style="height: 52pt;"></div>
+                    @endif
+                    <p style="margin: 0; font-weight: bold;">{{ $offeringLetter->creator?->name ?? 'HR / Management' }}</p>
+                </td>
+                <td style="width: 50%; vertical-align: top; padding-left: 12pt;">
+                    <p style="margin: 0 0 4pt 0; font-weight: bold;">Tanda Tangan Kandidat</p>
+                    @if ($tplCandidateSig)
+                        <img src="{{ $tplCandidateSig }}" style="max-height: 52pt; width: auto; margin-bottom: 4pt;">
+                    @else
+                        <div style="height: 52pt;"></div>
+                    @endif
+                    <p style="margin: 0; font-weight: bold;">{{ $offeringLetter->jobApplication?->applicantProfile?->full_name ?? $offeringLetter->jobApplication?->user?->name ?? 'Kandidat' }}</p>
+                    @if ($offeringLetter->signed_at)
+                        <p style="margin: 2pt 0 0 0; font-size: 7.5pt; color: #6b7280;">Ditandatangani pada {{ $offeringLetter->signed_at->copy()->timezone('Asia/Jakarta')->locale('id')->translatedFormat('d F Y, H:i') }} WIB</p>
+                    @endif
+                </td>
+            </tr>
+        </table>
+    @endif
+@else
     @php
         $application = $offeringLetter->jobApplication;
         $job = $application?->job;
@@ -875,5 +1083,6 @@
             @endif
         </div>
     @endif
+@endif
 </body>
 </html>

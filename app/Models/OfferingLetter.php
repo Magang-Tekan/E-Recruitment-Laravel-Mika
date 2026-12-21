@@ -13,6 +13,7 @@ class OfferingLetter extends Model
     protected $fillable = [
         'job_application_id',
         'created_by',
+        'offering_letter_template_id',
         'letter_number',
         'position_title',
         'employee_type',
@@ -24,6 +25,7 @@ class OfferingLetter extends Model
         'work_location',
         'expired_at',
         'notes',
+        'rendered_content',
         'checklist_items',
         'status',
         'signature_path',
@@ -50,6 +52,11 @@ class OfferingLetter extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function template(): BelongsTo
+    {
+        return $this->belongsTo(OfferingLetterTemplate::class, 'offering_letter_template_id');
     }
 
     public function isExpired(): bool

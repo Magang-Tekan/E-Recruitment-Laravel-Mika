@@ -1,1 +1,1 @@
-//
+import './offering-editor';

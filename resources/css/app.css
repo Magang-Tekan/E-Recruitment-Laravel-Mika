@@ -159,3 +159,121 @@ input[type="week"]::-webkit-calendar-picker-indicator:hover {
 
 
 
+
+/* Offering Letter Tiptap Editor Styles */
+.ProseMirror {
+    outline: none;
+    min-height: 120px;
+}
+.ProseMirror h1 {
+    font-size: 1.75rem !important;
+    font-weight: 700 !important;
+    line-height: 1.25 !important;
+    margin: 0.75rem 0 !important;
+}
+.ProseMirror h2 {
+    font-size: 1.375rem !important;
+    font-weight: 700 !important;
+    line-height: 1.25 !important;
+    margin: 0.65rem 0 !important;
+}
+.ProseMirror h3 {
+    font-size: 1.125rem !important;
+    font-weight: 600 !important;
+    line-height: 1.25 !important;
+    margin: 0.5rem 0 !important;
+}
+.ProseMirror p {
+    margin: 0.4rem 0 !important;
+}
+.ProseMirror ul {
+    list-style-type: disc !important;
+    padding-left: 1.5rem !important;
+    margin: 0.5rem 0 !important;
+}
+.ProseMirror ul li {
+    display: list-item !important;
+    list-style-type: disc !important;
+}
+.ProseMirror ol {
+    list-style-type: decimal !important;
+    padding-left: 1.5rem !important;
+    margin: 0.5rem 0 !important;
+}
+.ProseMirror ol li {
+    display: list-item !important;
+    list-style-type: decimal !important;
+}
+.ProseMirror table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 0.75rem 0;
+}
+.ProseMirror td,
+.ProseMirror th {
+    border: 1px solid #cbd5e1;
+    padding: 5px 10px;
+    vertical-align: top;
+    min-width: 60px;
+}
+.ProseMirror td p,
+.ProseMirror th p {
+    margin: 0 !important;
+}
+.ProseMirror th {
+    background-color: #f8fafc;
+    font-weight: 600;
+}
+.ProseMirror table[data-sig-grid] {
+    margin-top: 1.25rem;
+}
+.ProseMirror table[data-sig-grid] td,
+.ProseMirror table[data-sig-grid] th {
+    border: none !important;
+    padding: 4px 8px !important;
+    background: transparent !important;
+    width: 50%;
+    text-align: center !important;
+}
+.ProseMirror img {
+    max-width: 100%;
+    height: auto;
+}
+.ProseMirror .page-break,
+.ProseMirror [data-page-break] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    height: 18px;
+    margin: 4px 0;
+    cursor: default;
+    user-select: none;
+}
+.ProseMirror .page-break::before,
+.ProseMirror [data-page-break]::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    border-top: 1px dashed #10b981;
+}
+.ProseMirror .page-break::after,
+.ProseMirror [data-page-break]::after {
+    content: "Halaman baru";
+    position: relative;
+    background: #ecfdf5;
+    color: #059669;
+    border: 1px solid #a7f3d0;
+    border-radius: 9999px;
+    font-size: 9px;
+    font-weight: 600;
+    padding: 0 8px;
+    line-height: 16px;
+}
+.ProseMirror .page-break.ProseMirror-selectednode::after,
+.ProseMirror [data-page-break].ProseMirror-selectednode::after {
+    background: #d1fae5;
+    border-color: #10b981;
+}

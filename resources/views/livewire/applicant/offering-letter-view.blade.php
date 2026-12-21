@@ -116,8 +116,310 @@
         </div>
     @endif
 
-    <!-- Bagian 1: Ringkasan Penawaran Kerja -->
-    <div class="bg-white dark:bg-[#0D1527] rounded-2xl border border-slate-200/80 dark:border-[#1D2E54] p-5 sm:p-6 shadow-sm space-y-5">
+    @if (!empty($offeringLetter->rendered_content))
+        @php
+            $tpl = $offeringLetter->template;
+            $tplSettings = $tpl?->settings ?? [];
+            $tplHeaderHtml = (!empty($tplSettings['showHeader']) && !empty($tpl?->header_html)) ? $tpl->header_html : '';
+            $tplFooterHtml = (!empty($tplSettings['showFooter']) && !empty($tpl?->footer_html)) ? $tpl->footer_html : '';
+            $tplPageWidth = (float) ($tplSettings['pageWidthCm'] ?? 21);
+            $tplPageHeight = (float) ($tplSettings['pageHeightCm'] ?? 29.7);
+            $tplMarginTop = (float) ($tplSettings['marginTop'] ?? 2.54);
+            $tplMarginBottom = (float) ($tplSettings['marginBottom'] ?? 2.54);
+            $tplMarginLeft = (float) ($tplSettings['marginLeft'] ?? 2.54);
+            $tplMarginRight = (float) ($tplSettings['marginRight'] ?? 2.54);
+            $tplLineSpacing = $tplSettings['lineSpacing'] ?? '1.15';
+            $tplPageNumberPos = $tplSettings['pageNumberPos'] ?? 'none';
+            $tplHasHeader = !empty($tplHeaderHtml) || $tplPageNumberPos === 'top';
+            $tplHasFooter = !empty($tplFooterHtml) || $tplPageNumberPos === 'bottom';
+
+            $viewAdminSigUrl = !empty($offeringLetter->admin_signature_path)
+                ? asset('storage/' . ltrim($offeringLetter->admin_signature_path, '/'))
+                : null;
+            $viewCandidateSigUrl = !empty($offeringLetter->signature_path)
+                ? asset('storage/' . ltrim($offeringLetter->signature_path, '/'))
+                : null;
+
+            // Remove editor placeholder red text color so applicant sees clean formal typography
+            $viewRenderedHtml = preg_replace(
+                '/color:\s*(?:#dc2626|rgb\(\s*220,\s*38,\s*38\s*\))\s*;?/i',
+                'color: #111827;',
+                $offeringLetter->rendered_content
+            ) ?? $offeringLetter->rendered_content;
+            $viewSigIdx = 0;
+            $viewRenderedHtml = preg_replace_callback(
+                '/(<br\s*\/?>\s*){2,}(_{5,})/i',
+                function ($m) use (&$viewSigIdx, $viewAdminSigUrl, $viewCandidateSigUrl) {
+                    $sigUrl = $viewSigIdx === 0 ? $viewAdminSigUrl : ($viewSigIdx === 1 ? $viewCandidateSigUrl : null);
+                    $viewSigIdx++;
+                    if ($sigUrl) {
+                        return '<span style="display: block; height: 50px; margin: 3px 0 2px 0;"><img src="' . e($sigUrl) . '" alt="Tanda Tangan" style="max-height: 48px; width: auto; display: inline-block;"></span>' . $m[2];
+                    }
+                    return $m[0];
+                },
+                $viewRenderedHtml
+            ) ?? $viewRenderedHtml;
+        @endphp
+
+        <!-- Dokumen Offering Letter (1:1 sesuai Template Admin) -->
+        <div class="w-full overflow-hidden" x-data="{
+            pageWidthCm: @js($tplPageWidth),
+            pageHeightCm: @js($tplPageHeight),
+            marginTop: @js($tplMarginTop),
+            marginBottom: @js($tplMarginBottom),
+            marginLeft: @js($tplMarginLeft),
+            marginRight: @js($tplMarginRight),
+            lineSpacing: @js($tplLineSpacing),
+            pageNumberPos: @js($tplPageNumberPos),
+            showHeader: @js(!empty($tplHeaderHtml)),
+            showFooter: @js(!empty($tplFooterHtml)),
+            headerHtml: @js($tplHeaderHtml),
+            footerHtml: @js($tplFooterHtml),
+            headerHeightPx: 0,
+            footerHeightPx: 0,
+            pageCount: 1,
+            pageGapCm: 0.6,
+            scale: 1,
+            scaledHeightPx: 0,
+            _raf: null,
+
+            cmToPx() { return 96 / 2.54; },
+            effectiveMarginTopCm() {
+                const base = Number(this.marginTop ?? 2.54);
+                if (!this.showHeader && this.pageNumberPos !== 'top') return base;
+                if (this.headerHeightPx > 0) return Math.max(base, +(this.headerHeightPx / this.cmToPx() + 0.1).toFixed(2));
+                return Math.max(base, this.showHeader ? 3.7 : 1.0);
+            },
+            effectiveMarginBottomCm() {
+                const base = Number(this.marginBottom ?? 2.54);
+                if (!this.showFooter && this.pageNumberPos !== 'bottom') return base;
+                if (this.footerHeightPx > 0) return Math.max(base, +(this.footerHeightPx / this.cmToPx() + 0.15).toFixed(2));
+                return Math.max(base, this.showFooter ? 2.6 : 1.0);
+            },
+            paperStyle() {
+                const w = Number(this.pageWidthCm) || 21;
+                const h = Number(this.pageHeightCm) || 29.7;
+                const g = Number(this.pageGapCm) || 0.6;
+                const totalH = this.pageCount * h + Math.max(0, this.pageCount - 1) * g;
+                return `width: ${w}cm; min-width: ${w}cm; min-height: ${totalH}cm; transform: scale(${this.scale}); transform-origin: top left;`;
+            },
+            bodyStyle() {
+                return `padding: ${this.effectiveMarginTopCm()}cm ${this.marginRight}cm ${this.effectiveMarginBottomCm()}cm ${this.marginLeft}cm; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 11pt; color: #111827; line-height: ${this.lineSpacing || '1.15'};`;
+            },
+            extraPages() {
+                if (this.pageCount <= 1) return [];
+                return Array.from({ length: this.pageCount - 1 }, (_, i) => i + 2);
+            },
+            extraSheetStyle(pg) {
+                const h = Number(this.pageHeightCm) || 29.7;
+                const g = Number(this.pageGapCm) || 0.6;
+                return `top: ${(pg - 1) * (h + g)}cm; height: ${h}cm;`;
+            },
+            updateScale() {
+                const wrap = this.$refs.outerWrap;
+                if (!wrap) return;
+                const paperPx = (Number(this.pageWidthCm) || 21) * this.cmToPx();
+                const avail = Math.max(260, wrap.clientWidth - 4);
+                this.scale = Math.min(1, avail / paperPx);
+                const totalH = (this.pageCount * (Number(this.pageHeightCm) || 29.7) + Math.max(0, this.pageCount - 1) * this.pageGapCm) * this.cmToPx();
+                this.scaledHeightPx = Math.ceil(totalH * this.scale) + 12;
+            },
+            updateHeightsAndPaginate() {
+                if (this.$refs.headerBox) this.headerHeightPx = this.$refs.headerBox.offsetHeight;
+                if (this.$refs.footerBox) this.footerHeightPx = this.$refs.footerBox.offsetHeight;
+                if (this._raf) cancelAnimationFrame(this._raf);
+                this._raf = requestAnimationFrame(() => this.paginate());
+            },
+            paginate() {
+                const stage = this.$refs.paper;
+                const content = this.$refs.content;
+                if (!stage || !content) return;
+                const pxPerCm = this.cmToPx();
+                const scale = this.scale || 1;
+                const pageHPx = (Number(this.pageHeightCm) || 29.7) * pxPerCm;
+                const gapPx = this.pageGapCm * pxPerCm;
+                const stridePx = pageHPx + gapPx;
+                const topPx = this.effectiveMarginTopCm() * pxPerCm;
+                const bottomPx = this.effectiveMarginBottomCm() * pxPerCm;
+                const usablePx = Math.max(40, pageHPx - topPx - bottomPx);
+
+                const children = Array.from(content.children);
+                for (const el of children) {
+                    if (el.dataset.pgPushed) {
+                        el.style.removeProperty('margin-top');
+                        delete el.dataset.pgPushed;
+                    }
+                }
+
+                const stageRect = stage.getBoundingClientRect();
+                let cumPush = 0;
+                let pendingBreakPage = null;
+                let maxPage = 1;
+                let prevBottom = null;
+
+                for (const el of children) {
+                    const rect = el.getBoundingClientRect();
+                    let top = (rect.top - stageRect.top) / scale + cumPush;
+                    const elH = rect.height / scale;
+
+                    if (el.hasAttribute('data-page-break')) {
+                        const pg = Math.max(1, Math.floor(top / stridePx) + 1);
+                        const pageStart = (pg - 1) * stridePx + topPx;
+                        if (top > pageStart + 4) {
+                            pendingBreakPage = pg + 1;
+                            maxPage = Math.max(maxPage, pg + 1);
+                        }
+                        prevBottom = top + elH;
+                        continue;
+                    }
+
+                    let targetTop = null;
+                    if (pendingBreakPage !== null) {
+                        const bt = (pendingBreakPage - 1) * stridePx + topPx;
+                        if (bt > top) targetTop = bt;
+                        pendingBreakPage = null;
+                    }
+
+                    const effectiveTop = targetTop !== null ? targetTop : top;
+                    const pg = Math.max(1, Math.floor(effectiveTop / stridePx) + 1);
+                    const pageStart = (pg - 1) * stridePx + topPx;
+                    const pageBottom = (pg - 1) * stridePx + pageHPx - bottomPx;
+
+                    if (effectiveTop + elH > pageBottom + 1 && elH <= usablePx && effectiveTop > pageStart + 2) {
+                        targetTop = pg * stridePx + topPx;
+                    }
+
+                    if (targetTop !== null && targetTop > top + 0.5) {
+                        const push = targetTop - top;
+                        const exactMt = prevBottom !== null ? (targetTop - prevBottom) : push;
+                        el.style.setProperty('margin-top', Math.max(0, exactMt).toFixed(1) + 'px', 'important');
+                        el.dataset.pgPushed = '1';
+                        cumPush += push;
+                        top = targetTop;
+                    }
+
+                    prevBottom = top + elH;
+                    maxPage = Math.max(maxPage, Math.floor(Math.max(0, prevBottom - 2) / stridePx) + 1);
+                }
+
+                if (pendingBreakPage !== null) maxPage = Math.max(maxPage, pendingBreakPage);
+                this.pageCount = Math.max(1, maxPage);
+                this.updateScale();
+            },
+            init() {
+                this.$nextTick(() => {
+                    this.updateScale();
+                    this.updateHeightsAndPaginate();
+                    this.$refs.paper?.querySelectorAll('img').forEach(img => {
+                        if (!img.complete) img.addEventListener('load', () => this.updateHeightsAndPaginate(), { once: true });
+                    });
+                    if (typeof ResizeObserver !== 'undefined') {
+                        new ResizeObserver(() => this.updateScale()).observe(this.$refs.outerWrap);
+                    }
+                    window.addEventListener('resize', () => this.updateScale());
+                });
+            }
+        }" x-ref="outerWrap">
+            <div class="mx-auto relative" :style="'width: ' + Math.round(pageWidthCm * cmToPx() * scale) + 'px; height: ' + scaledHeightPx + 'px;'">
+                <div x-ref="paper" :style="paperStyle()" class="relative ol-applicant-doc">
+                    {{-- Page 1 sheet --}}
+                    <div class="absolute left-0 right-0 top-0 bg-white shadow-md rounded-sm border border-slate-200/80"
+                         :style="'height: ' + pageHeightCm + 'cm;'">
+                        @if ($tplHasHeader)
+                            <div x-ref="headerBox" class="ol-hf-header" style="position: absolute; top: 0; left: 0; right: 0; padding: 0;">
+                                @if ($tplPageNumberPos === 'top')
+                                    <div style="padding: 0.15cm {{ $tplMarginRight }}cm 0.05cm {{ $tplMarginLeft }}cm;" class="ol-hf-page-num">Halaman 1</div>
+                                @endif
+                                @if (!empty($tplHeaderHtml))
+                                    <div class="ol-hf-content">{!! $tplHeaderHtml !!}</div>
+                                @endif
+                            </div>
+                        @endif
+                        @if ($tplHasFooter)
+                            <div x-ref="footerBox" class="ol-hf-footer" style="position: absolute; bottom: 0; left: 0; right: 0; padding: 0;">
+                                @if ($tplPageNumberPos === 'bottom')
+                                    <div style="padding: 0 {{ $tplMarginRight }}cm 0.12cm {{ $tplMarginLeft }}cm;" class="ol-hf-page-num">Halaman 1</div>
+                                @endif
+                                @if (!empty($tplFooterHtml))
+                                    <div class="ol-hf-content">{!! $tplFooterHtml !!}</div>
+                                @endif
+                            </div>
+                        @endif
+                    </div>
+
+                    {{-- Additional pages (2..N) --}}
+                    <template x-for="pg in extraPages()" :key="'ol-pg-' + pg">
+                        <div class="absolute left-0 right-0 bg-white shadow-md rounded-sm border border-slate-200/80"
+                             :style="extraSheetStyle(pg)">
+                            @if ($tplHasHeader)
+                                <div class="ol-hf-header" style="position: absolute; top: 0; left: 0; right: 0; padding: 0;">
+                                    @if ($tplPageNumberPos === 'top')
+                                        <div style="padding: 0.15cm {{ $tplMarginRight }}cm 0.05cm {{ $tplMarginLeft }}cm;" class="ol-hf-page-num" x-text="'Halaman ' + pg"></div>
+                                    @endif
+                                    @if (!empty($tplHeaderHtml))
+                                        <div class="ol-hf-content">{!! $tplHeaderHtml !!}</div>
+                                    @endif
+                                </div>
+                            @endif
+                            @if ($tplHasFooter)
+                                <div class="ol-hf-footer" style="position: absolute; bottom: 0; left: 0; right: 0; padding: 0;">
+                                    @if ($tplPageNumberPos === 'bottom')
+                                        <div style="padding: 0 {{ $tplMarginRight }}cm 0.12cm {{ $tplMarginLeft }}cm;" class="ol-hf-page-num" x-text="'Halaman ' + pg"></div>
+                                    @endif
+                                    @if (!empty($tplFooterHtml))
+                                        <div class="ol-hf-content">{!! $tplFooterHtml !!}</div>
+                                    @endif
+                                </div>
+                            @endif
+                        </div>
+                    </template>
+
+                    {{-- Body Content --}}
+                    <div :style="bodyStyle()" class="relative z-10 box-border">
+                        <div x-ref="content" class="ol-doc-body">
+                            {!! $viewRenderedHtml !!}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <style>
+            .ol-applicant-doc .ol-hf-content p { margin: 0; }
+            .ol-applicant-doc .ol-hf-content img { width: 100%; max-width: 100%; height: auto; display: block; }
+            .ol-applicant-doc .ol-hf-page-num {
+                font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+                font-size: 8.5pt;
+                color: #6b7280;
+                text-align: right;
+                line-height: 1.2;
+            }
+            .ol-applicant-doc .ol-doc-body h1 { font-size: 1.75rem; font-weight: 700; line-height: 1.25; margin: 0.75rem 0; }
+            .ol-applicant-doc .ol-doc-body h2 { font-size: 1.375rem; font-weight: 700; line-height: 1.25; margin: 0.65rem 0; }
+            .ol-applicant-doc .ol-doc-body h3 { font-size: 1.125rem; font-weight: 600; line-height: 1.25; margin: 0.5rem 0; }
+            .ol-applicant-doc .ol-doc-body p { margin: 0.4rem 0; }
+            .ol-applicant-doc .ol-doc-body ul { list-style-type: disc; padding-left: 1.5rem; margin: 0.35rem 0; }
+            .ol-applicant-doc .ol-doc-body ol { list-style-type: decimal; padding-left: 1.5rem; margin: 0.35rem 0; }
+            .ol-applicant-doc .ol-doc-body li p { margin: 0.1rem 0; }
+            .ol-applicant-doc .ol-doc-body table { border-collapse: collapse; width: 100%; margin: 0.65rem 0; }
+            .ol-applicant-doc .ol-doc-body td, .ol-applicant-doc .ol-doc-body th { border: 1px solid #cbd5e1; padding: 5px 10px; vertical-align: top; }
+            .ol-applicant-doc .ol-doc-body td p, .ol-applicant-doc .ol-doc-body th p { margin: 0; }
+            .ol-applicant-doc .ol-doc-body th { background-color: #f8fafc; font-weight: 600; }
+            .ol-applicant-doc .ol-doc-body table[data-sig-grid] { margin-top: 1.25rem; }
+            .ol-applicant-doc .ol-doc-body table[data-sig-grid] td, .ol-applicant-doc .ol-doc-body table[data-sig-grid] th { border: none !important; padding: 4px 8px !important; background: transparent !important; width: 50%; text-align: center !important; }
+            .ol-applicant-doc .ol-doc-body img { max-width: 100%; height: auto; }
+            .ol-applicant-doc .ol-doc-body .page-break,
+            .ol-applicant-doc .ol-doc-body [data-page-break] {
+                height: 0;
+                margin: 0;
+                padding: 0;
+                border: 0;
+                visibility: hidden;
+            }
+        </style>
+    @else
+        <!-- Bagian 1: Ringkasan Penawaran Kerja -->
+        <div class="bg-white dark:bg-[#0D1527] rounded-2xl border border-slate-200/80 dark:border-[#1D2E54] p-5 sm:p-6 shadow-sm space-y-5">
         <div class="flex items-start gap-3 border-b border-slate-100 dark:border-[#1D2E54] pb-4">
             <span class="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-[#14203A] border border-emerald-200 dark:border-[#1D2E54] text-emerald-700 dark:text-[#93F514] text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">1</span>
             <div>
@@ -195,6 +497,8 @@
             </div>
         @endif
     </div>
+
+    @endif
 
     @if ($offeringLetter->status === 'sent' && !$offeringLetter->isExpired())
         <!-- Bagian 2 & 3: Form Persetujuan & Tanda Tangan Digital -->

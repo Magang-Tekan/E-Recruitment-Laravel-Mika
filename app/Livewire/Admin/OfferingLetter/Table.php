@@ -5,6 +5,7 @@ namespace App\Livewire\Admin\OfferingLetter;
 use App\Mail\OfferingLetterSentMail;
 use App\Models\JobApplication;
 use App\Models\OfferingLetter;
+use App\Models\OfferingLetterTemplate;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
@@ -32,6 +33,7 @@ class Table extends Component
 
     // Form fields
     public ?int $job_application_id = null;
+    public ?int $offering_letter_template_id = null;
     public string $position_title = '';
     public string $employee_type = 'permanent';
     public string $department = '';
@@ -89,6 +91,7 @@ class Table extends Component
         $this->resetForm();
         $this->editingId = $offering->id;
         $this->job_application_id = $offering->job_application_id;
+        $this->offering_letter_template_id = $offering->offering_letter_template_id;
         $this->position_title = $offering->position_title;
         $this->employee_type = $offering->effective_employee_type;
         $this->department = $offering->department ?? '';
@@ -172,6 +175,11 @@ class Table extends Component
     {
         $this->editingId = ! empty($payload['editingId']) ? (int) $payload['editingId'] : null;
         $this->job_application_id = ! empty($payload['job_application_id']) ? (int) $payload['job_application_id'] : null;
+        if (array_key_exists('offering_letter_template_id', $payload)) {
+            $this->offering_letter_template_id = ! empty($payload['offering_letter_template_id'])
+                ? (int) $payload['offering_letter_template_id']
+                : null;
+        }
         $this->position_title = (string) ($payload['position_title'] ?? '');
         $this->employee_type = (string) ($payload['employee_type'] ?? 'permanent');
         $this->department = (string) ($payload['department'] ?? '');
@@ -257,10 +265,27 @@ class Table extends Component
         ];
 
         if ($existingOffering) {
+            $letterNumber = $existingOffering->letter_number;
+        } else {
+            $letterNumber = OfferingLetter::generateLetterNumber();
+            $data['letter_number'] = $letterNumber;
+        }
+
+        $data['offering_letter_template_id'] = $this->offering_letter_template_id ?: null;
+        if ($this->offering_letter_template_id) {
+            $template = OfferingLetterTemplate::find($this->offering_letter_template_id);
+            if ($template) {
+                $data['rendered_content'] = $this->renderTemplateContent($template, $data, $letterNumber);
+            }
+        } elseif ($existingOffering && !empty($existingOffering->offering_letter_template_id)) {
+            // User explicitly switched back to default layout
+            $data['rendered_content'] = null;
+        }
+
+        if ($existingOffering) {
             $existingOffering->update($data);
             $offering = $existingOffering;
         } else {
-            $data['letter_number'] = OfferingLetter::generateLetterNumber();
             $offering = OfferingLetter::create($data);
         }
 
@@ -369,6 +394,7 @@ class Table extends Component
     {
         $this->editingId = null;
         $this->job_application_id = null;
+        $this->offering_letter_template_id = null;
         $this->position_title = '';
         $this->employee_type = 'permanent';
         $this->department = '';
@@ -447,10 +473,52 @@ class Table extends Component
             'offerings'               => $offerings,
             'eligibleApplications'    => $eligibleApplications,
             'eligibleMap'             => $eligibleMap,
+            'templates'               => OfferingLetterTemplate::where('is_active', true)->orderBy('name')->get(),
             'stats'                   => $stats,
             'savedAdminSignatureUrl'  => Auth::user()?->fresh()?->signature_url,
             'flashSuccess'            => $this->transientSuccess ?? session('message'),
             'flashError'              => $this->transientError ?? session('error'),
         ]);
+    }
+
+    protected function renderTemplateContent(OfferingLetterTemplate $template, array $data, string $letterNumber): string
+    {
+        $application = JobApplication::with(['applicantProfile', 'user', 'job.company'])->find($this->job_application_id);
+        $candidateName = $application?->applicantProfile?->full_name ?? $application?->user?->name ?? '-';
+        $candidateEmail = $application?->user?->email ?? '-';
+        $companyName = $application?->job?->company?->name ?? config('app.name');
+
+        $employeeTypeLabel = match ($data['employee_type'] ?? '') {
+            'contract' => 'Karyawan Kontrak (PKWT)',
+            'probation' => 'Masa Percobaan (Probation)',
+            'internship' => 'Magang (Internship)',
+            'permanent' => 'Karyawan Tetap (PKWTT)',
+            default => ucfirst((string) ($data['employee_type'] ?? '-')),
+        };
+
+        $replacements = [
+            '{{nama_kandidat}}' => e($candidateName),
+            '{{email_kandidat}}' => e($candidateEmail),
+            '{{nomor_surat}}' => e($letterNumber),
+            '{{posisi}}' => e($data['position_title'] ?? '-'),
+            '{{departemen}}' => e($data['department'] ?? '-'),
+            '{{tipe_karyawan}}' => e($employeeTypeLabel),
+            '{{gaji}}' => 'Rp ' . number_format((int) ($data['salary_amount'] ?? 0), 0, ',', '.'),
+            '{{benefit}}' => nl2br(e($data['benefits'] ?? '-')),
+            '{{tanggal_masuk}}' => !empty($data['join_date']) ? \Carbon\Carbon::parse($data['join_date'])->locale('id')->translatedFormat('d F Y') : '-',
+            '{{tanggal_akhir_kontrak}}' => !empty($data['contract_end_date']) ? \Carbon\Carbon::parse($data['contract_end_date'])->locale('id')->translatedFormat('d F Y') : '-',
+            '{{lokasi_kerja}}' => e($data['work_location'] ?? '-'),
+            '{{batas_respon}}' => !empty($data['expired_at']) ? \Carbon\Carbon::parse($data['expired_at'])->timezone('Asia/Jakarta')->locale('id')->translatedFormat('d F Y, H:i') . ' WIB' : '-',
+            '{{nama_perusahaan}}' => e($companyName),
+        ];
+
+        // Remove editor placeholder red highlight wrapping dynamic variables
+        $content = preg_replace(
+            '/<span[^>]*style="[^"]*color:\s*(?:#dc2626|rgb\(\s*220,\s*38,\s*38\s*\))[^"]*"[^>]*>(\s*(?:<strong>)?\s*\{\{[a-z_]+\}\}\s*(?:<\/strong>)?\s*)<\/span>/i',
+            '$1',
+            $template->content
+        ) ?? $template->content;
+
+        return strtr($content, $replacements);
     }
 }

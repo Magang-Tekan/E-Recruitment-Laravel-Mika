@@ -157,6 +157,9 @@ Route::middleware(['auth', 'verified', RoleMiddleware::class.':recruiter'])
         // Interview Schedules (Monitoring & evaluasi untuk Recruiter, pembuatan jadwal oleh HR/Admin)
         Route::view('interview-schedules', 'livewire.admin.interview-schedule.index')->name('interview_schedule');
         Route::view('offering-letters', 'livewire.admin.offering-letter.index')->name('offering_letter');
+        Route::get('offering-letter-templates', \App\Livewire\Admin\OfferingLetterTemplate\Index::class)->name('offering_letter_template');
+        Route::get('offering-letter-templates/create', \App\Livewire\Admin\OfferingLetterTemplate\Editor::class)->name('offering_letter_template.create');
+        Route::get('offering-letter-templates/{id}/edit', \App\Livewire\Admin\OfferingLetterTemplate\Editor::class)->name('offering_letter_template.edit');
         Route::put('interview-schedules/{id}', [InterviewScheduleController::class, 'update'])->name('interview_schedule.update');
         Route::delete('interview-schedules/{id}', [InterviewScheduleController::class, 'destroy'])->name('interview_schedule.destroy');
 
@@ -185,6 +188,9 @@ Route::middleware(['auth', 'verified', RoleMiddleware::class.':admin'])
         // Interview Schedules
         Route::view('interview-schedules', 'livewire.admin.interview-schedule.index')->name('interview_schedule');
         Route::view('offering-letters', 'livewire.admin.offering-letter.index')->name('offering_letter');
+        Route::get('offering-letter-templates', \App\Livewire\Admin\OfferingLetterTemplate\Index::class)->name('offering_letter_template');
+        Route::get('offering-letter-templates/create', \App\Livewire\Admin\OfferingLetterTemplate\Editor::class)->name('offering_letter_template.create');
+        Route::get('offering-letter-templates/{id}/edit', \App\Livewire\Admin\OfferingLetterTemplate\Editor::class)->name('offering_letter_template.edit');
         Route::post('interview-schedules', [InterviewScheduleController::class, 'store'])->name('interview_schedule.store');
         Route::put('interview-schedules/{id}', [InterviewScheduleController::class, 'update'])->name('interview_schedule.update');
         Route::delete('interview-schedules/{id}', [InterviewScheduleController::class, 'destroy'])->name('interview_schedule.destroy');
@@ -324,6 +330,7 @@ Route::get('offering-letters/{id}/download', function (int $id) {
         'jobApplication.job.company',
         'jobApplication.job.department',
         'creator',
+        'template',
     ])->findOrFail($id);
     $user = auth()->user();
     $ownerUserId = $offeringLetter->jobApplication?->applicantProfile?->user_id
@@ -334,8 +341,24 @@ Route::get('offering-letters/{id}/download', function (int $id) {
         403
     );
 
+    $tplSettings = $offeringLetter->template?->settings ?? [];
+    $paperSize = strtolower((string) ($tplSettings['paperSize'] ?? 'a4'));
+    $orientation = strtolower((string) ($tplSettings['orientation'] ?? 'portrait')) === 'landscape' ? 'landscape' : 'portrait';
+    $dompdfPaper = match ($paperSize) {
+        'letter' => 'letter',
+        'legal' => 'legal',
+        'f4' => [0, 0, 609.45, 935.43], // 215mm x 330mm
+        'a4' => 'a4',
+        default => [
+            0,
+            0,
+            (float) ($tplSettings['pageWidthCm'] ?? 21) * 28.3464567,
+            (float) ($tplSettings['pageHeightCm'] ?? 29.7) * 28.3464567,
+        ],
+    };
+
     $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.offering-letter', compact('offeringLetter'))
-        ->setPaper('a4', 'portrait')
+        ->setPaper($dompdfPaper, $orientation)
         ->setOption([
             'isHtml5ParserEnabled' => true,
             'defaultFont' => 'DejaVu Sans',

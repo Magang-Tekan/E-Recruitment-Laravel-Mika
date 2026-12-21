@@ -288,7 +288,7 @@
 
                             <a href="{{ $isAdmin ? route('admin.offering_letter') : route('recruiter.offering_letter') }}"
                                 title="Mengelola Offering Letter pelamar yang lolos wawancara"
-                                class="flex items-center justify-between px-3 py-2 text-xs font-medium {{ request()->routeIs('admin.offering_letter*') || request()->routeIs('recruiter.offering_letter*') ? 'text-emerald-700 dark:text-[#93F514] font-semibold bg-emerald-50 dark:bg-[#93F514]/10' : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-700/60' }} rounded-lg transition-colors">
+                                class="flex items-center justify-between px-3 py-2 text-xs font-medium {{ request()->routeIs('admin.offering_letter') || request()->routeIs('recruiter.offering_letter') ? 'text-emerald-700 dark:text-[#93F514] font-semibold bg-emerald-50 dark:bg-[#93F514]/10' : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-700/60' }} rounded-lg transition-colors">
                                 <span>Offering Letter</span>
                                 @php
                                     $pendingOfferingCount = \App\Models\OfferingLetter::where('status', 'sent')->count();
@@ -298,6 +298,12 @@
                                         {{ $pendingOfferingCount }}
                                     </span>
                                 @endif
+                            </a>
+
+                            <a href="{{ $isAdmin ? route('admin.offering_letter_template') : route('recruiter.offering_letter_template') }}"
+                                title="Mengelola template dokumen Offering Letter (DOCX-like)"
+                                class="block px-3 py-2 text-xs leading-snug font-medium {{ request()->routeIs('admin.offering_letter_template*') || request()->routeIs('recruiter.offering_letter_template*') ? 'text-emerald-700 dark:text-[#93F514] font-semibold bg-emerald-50 dark:bg-[#93F514]/10' : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-700/60' }} rounded-lg transition-colors">
+                                Template Offering Letter
                             </a>
                         </x-sidebar.nested-nav-link>
                     </div>
