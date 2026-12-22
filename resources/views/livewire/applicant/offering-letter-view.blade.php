@@ -153,8 +153,13 @@
             $viewCandInjected = false;
             $renderViewSigSpan = fn (string $sigUrl): string =>
                 '<span style="display: block; height: 50px; margin: 3px 0 2px 0;"><img src="' . e($sigUrl) . '" alt="Tanda Tangan" style="max-height: 48px; width: auto; display: inline-block;"></span>';
+            $viewSigPattern = '/(?:'
+                . '(?:<br\s*\/?>\s*(?:&nbsp;|\x{00A0})?\s*)*(<\/p>\s*)(?:<p\b[^>]*>(?:\s|<br\s*\/?>|&nbsp;|\x{00A0})*<\/p>\s*)+(<p\b[^>]*>)(?:\s|<br\s*\/?>|&nbsp;|\x{00A0})*'
+                . '|'
+                . '(?:<br\s*\/?>\s*(?:&nbsp;|\x{00A0})?\s*){2,}'
+                . ')((?:<(?:strong|b|span|u|em)\b[^>]*>\s*)*_{5,})/iu';
             $viewRenderedHtml = preg_replace_callback(
-                '/(?:<br\s*\/?>\s*(?:&nbsp;|\x{00A0})?\s*){2,}((?:<(?:strong|b|span|u|em)\b[^>]*>\s*)*_{5,})/iu',
+                $viewSigPattern,
                 function ($m) use (&$viewSigIdx, &$viewAdminInjected, &$viewCandInjected, $viewAdminSigUrl, $viewCandidateSigUrl, $renderViewSigSpan) {
                     $isAdminSlot = $viewSigIdx === 0;
                     $sigUrl = $isAdminSlot ? $viewAdminSigUrl : ($viewSigIdx === 1 ? $viewCandidateSigUrl : null);
@@ -162,7 +167,7 @@
                     if ($sigUrl) {
                         if ($isAdminSlot) $viewAdminInjected = true;
                         else $viewCandInjected = true;
-                        return $renderViewSigSpan($sigUrl) . $m[1];
+                        return ($m[1] ?? '') . ($m[2] ?? '') . $renderViewSigSpan($sigUrl) . $m[3];
                     }
                     return $m[0];
                 },

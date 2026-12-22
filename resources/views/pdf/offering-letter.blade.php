@@ -600,7 +600,9 @@
         $tplAdminSig = \App\Models\OfferingLetter::resolvePublicStorageFilePath($offeringLetter->admin_signature_path);
         $tplCandidateSig = \App\Models\OfferingLetter::resolvePublicStorageFilePath($offeringLetter->signature_path);
 
-        // Inject signatures directly into template signature slots (above ____ lines) when present
+        // Inject signatures directly into template signature slots (above ____ lines) when present.
+        // Replaces both consecutive <br> lines AND blank <p></p>/<p>&nbsp;</p>/<p><br></p> spacers so
+        // left (HRD) and right (candidate) signature lines align on the exact same baseline.
         $sigMatchIdx = 0;
         $sigSlotCount = 0;
         $adminSigInjected = false;
@@ -608,8 +610,14 @@
         $renderSigSpan = fn (string $sigPath): string =>
             '<span style="display: block; height: 94pt; margin: 4pt 0 2pt 0;"><img src="' . $sigPath . '" style="max-height: 90pt; max-width: 200pt; width: auto; height: auto; display: inline-block;"></span>';
 
+        $sigSlotPattern = '/(?:'
+            . '(?:<br\s*\/?>\s*(?:&nbsp;|\x{00A0})?\s*)*(<\/p>\s*)(?:<p\b[^>]*>(?:\s|<br\s*\/?>|&nbsp;|\x{00A0})*<\/p>\s*)+(<p\b[^>]*>)(?:\s|<br\s*\/?>|&nbsp;|\x{00A0})*'
+            . '|'
+            . '(?:<br\s*\/?>\s*(?:&nbsp;|\x{00A0})?\s*){2,}'
+            . ')((?:<(?:strong|b|span|u|em)\b[^>]*>\s*)*_{5,})/iu';
+
         $tplBodyHtml = preg_replace_callback(
-            '/(?:<br\s*\/?>\s*(?:&nbsp;|\x{00A0})?\s*){2,}((?:<(?:strong|b|span|u|em)\b[^>]*>\s*)*_{5,})/iu',
+            $sigSlotPattern,
             function ($m) use (&$sigMatchIdx, &$sigSlotCount, &$adminSigInjected, &$candidateSigInjected, $tplAdminSig, $tplCandidateSig, $renderSigSpan) {
                 $sigSlotCount++;
                 $isAdminSlot = $sigMatchIdx === 0;
@@ -618,14 +626,14 @@
                 if ($sigPath) {
                     if ($isAdminSlot) $adminSigInjected = true;
                     else $candidateSigInjected = true;
-                    return $renderSigSpan($sigPath) . $m[1];
+                    return ($m[1] ?? '') . ($m[2] ?? '') . $renderSigSpan($sigPath) . $m[3];
                 }
                 return $m[0];
             },
             $tplBodyHtml
         ) ?? $tplBodyHtml;
 
-        // Fallback for templates where a signature line (_____) is separated by <p> instead of multiple <br>
+        // Fallback if a signature line (_____) has no preceding blank <p> or double <br>
         if (($tplAdminSig && ! $adminSigInjected) || ($tplCandidateSig && ! $candidateSigInjected)) {
             $fallbackUnderlineIdx = 0;
             $tplBodyHtml = preg_replace_callback(
