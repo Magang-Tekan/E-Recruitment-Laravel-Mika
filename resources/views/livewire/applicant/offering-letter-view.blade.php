@@ -153,11 +153,13 @@
             $viewCandInjected = false;
             $renderViewSigSpan = fn (string $sigUrl): string =>
                 '<span style="display: block; height: 50px; margin: 3px 0 2px 0;"><img src="' . e($sigUrl) . '" alt="Tanda Tangan" style="max-height: 48px; width: auto; display: inline-block;"></span>';
+            $wsNbsp = '(?:\s|&nbsp;|\x{00A0})*';
+            $blankP = '<p\b[^>]*>(?:\s|<br\s*\/?>|&nbsp;|\x{00A0}|<\/?(?:span|strong|b|em|u)\b[^>]*>)*<\/p>' . $wsNbsp;
             $viewSigPattern = '/(?:'
-                . '(?:<br\s*\/?>\s*(?:&nbsp;|\x{00A0})?\s*)*(<\/p>\s*)(?:<p\b[^>]*>(?:\s|<br\s*\/?>|&nbsp;|\x{00A0})*<\/p>\s*)+(<p\b[^>]*>)(?:\s|<br\s*\/?>|&nbsp;|\x{00A0})*'
+                . '(?:<br\s*\/?>' . $wsNbsp . ')*(<\/p>\s*)(?:' . $blankP . ')+(<p\b[^>]*>)(?:\s|<br\s*\/?>|&nbsp;|\x{00A0})*'
                 . '|'
-                . '(?:<br\s*\/?>\s*(?:&nbsp;|\x{00A0})?\s*){2,}'
-                . ')((?:<(?:strong|b|span|u|em)\b[^>]*>\s*)*_{5,})/iu';
+                . '(?:<br\s*\/?>' . $wsNbsp . '){2,}'
+                . ')((?:<(?:strong|b|span|u|em)\b[^>]*>' . $wsNbsp . ')*_{5,})/iu';
             $viewRenderedHtml = preg_replace_callback(
                 $viewSigPattern,
                 function ($m) use (&$viewSigIdx, &$viewAdminInjected, &$viewCandInjected, $viewAdminSigUrl, $viewCandidateSigUrl, $renderViewSigSpan) {

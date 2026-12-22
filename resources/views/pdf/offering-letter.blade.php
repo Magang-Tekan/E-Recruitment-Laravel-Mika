@@ -610,11 +610,13 @@
         $renderSigSpan = fn (string $sigPath): string =>
             '<span style="display: block; height: 94pt; margin: 4pt 0 2pt 0;"><img src="' . $sigPath . '" style="max-height: 90pt; max-width: 200pt; width: auto; height: auto; display: inline-block;"></span>';
 
+        $wsNbsp = '(?:\s|&nbsp;|\x{00A0})*';
+        $blankP = '<p\b[^>]*>(?:\s|<br\s*\/?>|&nbsp;|\x{00A0}|<\/?(?:span|strong|b|em|u)\b[^>]*>)*<\/p>' . $wsNbsp;
         $sigSlotPattern = '/(?:'
-            . '(?:<br\s*\/?>\s*(?:&nbsp;|\x{00A0})?\s*)*(<\/p>\s*)(?:<p\b[^>]*>(?:\s|<br\s*\/?>|&nbsp;|\x{00A0})*<\/p>\s*)+(<p\b[^>]*>)(?:\s|<br\s*\/?>|&nbsp;|\x{00A0})*'
+            . '(?:<br\s*\/?>' . $wsNbsp . ')*(<\/p>\s*)(?:' . $blankP . ')+(<p\b[^>]*>)(?:\s|<br\s*\/?>|&nbsp;|\x{00A0})*'
             . '|'
-            . '(?:<br\s*\/?>\s*(?:&nbsp;|\x{00A0})?\s*){2,}'
-            . ')((?:<(?:strong|b|span|u|em)\b[^>]*>\s*)*_{5,})/iu';
+            . '(?:<br\s*\/?>' . $wsNbsp . '){2,}'
+            . ')((?:<(?:strong|b|span|u|em)\b[^>]*>' . $wsNbsp . ')*_{5,})/iu';
 
         $tplBodyHtml = preg_replace_callback(
             $sigSlotPattern,
