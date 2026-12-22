@@ -32,30 +32,35 @@
                     <input type="text" x-ref="nameInput" wire:model="name"
                         @input="templateName = $event.target.value; if (templateName.trim()) nameError = ''"
                         placeholder="Masukkan nama template offering letter..."
-                        :class="nameError ? 'border-red-500 focus:border-red-500 bg-red-50/40' : 'border-transparent focus:border-emerald-500 bg-transparent'"
+                        :class="nameError ? 'border-red-500 focus:border-red-500 bg-red-50/40' :
+                            'border-transparent focus:border-emerald-500 bg-transparent'"
                         class="w-full text-base font-semibold text-gray-900 border-0 border-b focus:ring-0 px-1 py-0.5 transition">
-                    <span x-show="nameError" x-cloak x-text="nameError" class="text-[11px] font-medium text-red-600 block px-1 mt-0.5"></span>
+                    <span x-show="nameError" x-cloak x-text="nameError"
+                        class="text-[11px] font-medium text-red-600 block px-1 mt-0.5"></span>
                     @error('name')
-                        <span x-show="!nameError" class="text-[11px] font-medium text-red-600 block px-1 mt-0.5">{{ $message }}</span>
+                        <span x-show="!nameError"
+                            class="text-[11px] font-medium text-red-600 block px-1 mt-0.5">{{ $message }}</span>
                     @enderror
                 </div>
 
                 {{-- Layout Menu Dropdown --}}
                 <div class="relative shrink-0" x-data="{ open: false }">
                     <button type="button" @click="open = !open"
-                            class="px-3 py-1.5 rounded-lg text-xs font-medium text-gray-700 hover:bg-gray-100 flex items-center gap-1">
+                        class="px-3 py-1.5 rounded-lg text-xs font-medium text-gray-700 hover:bg-gray-100 flex items-center gap-1">
                         <span>Layout</span>
-                        <svg class="w-3 h-3 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                        <svg class="w-3 h-3 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                        </svg>
                     </button>
                     <div x-show="open" @click.away="open = false" x-cloak
-                         class="absolute left-0 mt-1 w-64 bg-white rounded-xl shadow-lg border border-gray-200 py-1.5 z-50 text-xs">
+                        class="absolute left-0 mt-1 w-64 bg-white rounded-xl shadow-lg border border-gray-200 py-1.5 z-50 text-xs">
                         <button type="button" @click="applyCompanyLayout(); open = false"
-                                class="w-full text-left px-3.5 py-2 hover:bg-emerald-50 text-gray-800 flex items-center gap-2.5">
+                            class="w-full text-left px-3.5 py-2 hover:bg-emerald-50 text-gray-800 flex items-center gap-2.5">
                             <span class="text-emerald-600">▣</span>
                             <span>Company Layout</span>
                         </button>
                         <button type="button" @click="applyBlankLayout(); open = false"
-                                class="w-full text-left px-3.5 py-2 hover:bg-gray-50 text-gray-700 flex items-center gap-2.5">
+                            class="w-full text-left px-3.5 py-2 hover:bg-gray-50 text-gray-700 flex items-center gap-2.5">
                             <span class="text-gray-400">▢</span>
                             <span>Blank layout (no header or footer)</span>
                         </button>
@@ -64,14 +69,20 @@
             </div>
 
             <div class="flex items-center gap-3">
-                <select wire:model="employee_type"
-                    class="rounded-lg border-gray-300 text-sm focus:border-emerald-500 focus:ring-emerald-500">
-                    <option value="">Semua Tipe Kontrak</option>
-                    <option value="Full-Time">Full-Time</option>
-                    <option value="Contract">Contract</option>
-                    <option value="Internship">Internship</option>
-                    <option value="Part-Time">Part-Time</option>
-                </select>
+                <div class="relative shrink-0">
+                    <select wire:model="employee_type" aria-label="Tipe Kontrak"
+                        class="appearance-none bg-none bg-white hover:bg-gray-50 border border-gray-300 text-gray-700 text-sm font-medium rounded-lg pl-3.5 pr-9 py-2 min-w-[185px] shadow-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 focus:outline-none transition cursor-pointer">
+                        <option value="">Semua Tipe Kontrak</option>
+                        <option value="Full-Time">Full-Time</option>
+                        <option value="Contract">Contract</option>
+                        <option value="Internship">Internship</option>
+                        <option value="Part-Time">Part-Time</option>
+                    </select>
+                    <svg class="w-4 h-4 text-gray-500 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+                        fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                    </svg>
+                </div>
 
                 <label class="inline-flex items-center gap-2 cursor-pointer">
                     <input type="checkbox" wire:model="is_active" class="sr-only peer">
@@ -82,8 +93,10 @@
                 </label>
 
                 <button type="button" @click="syncAndSave()" wire:loading.attr="disabled"
-                    :class="!(templateName || '').trim() ? 'bg-emerald-500/50 hover:bg-emerald-500/60 cursor-not-allowed' : 'bg-emerald-500 hover:bg-emerald-600'"
-                    :title="!(templateName || '').trim() ? 'Isi nama template terlebih dahulu untuk menyimpan' : 'Simpan Template'"
+                    :class="!(templateName || '').trim() ? 'bg-emerald-500/50 hover:bg-emerald-500/60 cursor-not-allowed' :
+                        'bg-emerald-500 hover:bg-emerald-600'"
+                    :title="!(templateName || '').trim() ? 'Isi nama template terlebih dahulu untuk menyimpan' :
+                        'Simpan Template'"
                     class="inline-flex items-center gap-2 px-4 py-2 text-white text-sm font-medium rounded-lg shadow-sm transition">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -96,9 +109,18 @@
         </div>
 
         @if (session('success'))
-            <div
-                class="max-w-7xl mx-auto mt-2 p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs">
-                {{ session('success') }}
+            <div wire:key="tpl-save-flash-{{ hrtime(true) }}" x-data="{ show: true }"
+                x-init="setTimeout(() => show = false, 2000)" x-show="show" x-transition.opacity.duration.300ms
+                class="max-w-7xl mx-auto mt-2 flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+                <div class="flex items-center gap-2">
+                    <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="none" stroke="currentColor"
+                        viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                    </svg>
+                    <span>{{ session('success') }}</span>
+                </div>
+                <button type="button" @click="show = false"
+                    class="text-emerald-500 hover:text-emerald-700 leading-none cursor-pointer">&times;</button>
             </div>
         @endif
 
@@ -452,9 +474,11 @@
             <div class="bg-white rounded-2xl border border-gray-200/90 shadow-sm sticky top-36 overflow-hidden">
                 <div class="flex items-center justify-between px-4 py-3 border-b border-gray-100">
                     <div class="flex items-center gap-2 min-w-0">
-                        <span class="w-6 h-6 rounded-lg bg-emerald-50 border border-emerald-200/70 text-emerald-600 flex items-center justify-center shrink-0">
+                        <span
+                            class="w-6 h-6 rounded-lg bg-emerald-50 border border-emerald-200/70 text-emerald-600 flex items-center justify-center shrink-0">
                             <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h10M4 18h14" />
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M4 6h16M4 12h10M4 18h14" />
                             </svg>
                         </span>
                         <h3 class="text-xs font-bold text-gray-800 tracking-tight truncate">Outline</h3>
@@ -466,7 +490,8 @@
                         class="p-1 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition cursor-pointer"
                         title="Tutup Outline">
                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M15 19l-7-7 7-7" />
                         </svg>
                     </button>
                 </div>
@@ -474,13 +499,16 @@
                 <div class="p-2.5 max-h-[calc(100vh-14rem)] overflow-y-auto">
                     <template x-if="headings.length === 0">
                         <div class="px-2 py-5 text-center space-y-1.5">
-                            <div class="w-8 h-8 mx-auto rounded-lg bg-gray-50 border border-dashed border-gray-200 text-gray-300 flex items-center justify-center">
+                            <div
+                                class="w-8 h-8 mx-auto rounded-lg bg-gray-50 border border-dashed border-gray-200 text-gray-300 flex items-center justify-center">
                                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 6h16M4 12h10M4 18h6" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
+                                        d="M4 6h16M4 12h10M4 18h6" />
                                 </svg>
                             </div>
                             <p class="text-[11px] font-medium text-gray-500">Belum ada heading</p>
-                            <p class="text-[10.5px] text-gray-400 leading-relaxed">Heading yang Anda tambahkan di dokumen akan muncul di sini.</p>
+                            <p class="text-[10.5px] text-gray-400 leading-relaxed">Heading yang Anda tambahkan di
+                                dokumen akan muncul di sini.</p>
                         </div>
                     </template>
 
@@ -497,7 +525,8 @@
                                     }"
                                     class="group relative w-full text-left pr-2.5 py-1.5 rounded-lg border-l-2 border-transparent hover:border-emerald-500 hover:bg-emerald-50/70 hover:text-emerald-700 text-xs transition flex items-center gap-1.5 cursor-pointer">
                                     <span x-text="h.text" class="truncate block flex-1"></span>
-                                    <span class="text-[9px] font-mono text-gray-300 group-hover:text-emerald-500 shrink-0"
+                                    <span
+                                        class="text-[9px] font-mono text-gray-300 group-hover:text-emerald-500 shrink-0"
                                         x-text="'H' + h.level"></span>
                                 </button>
                             </li>
@@ -505,7 +534,8 @@
                     </ul>
                 </div>
 
-                <div class="px-4 py-2 bg-gray-50/70 border-t border-gray-100 flex items-center justify-between text-[10.5px] text-gray-500">
+                <div
+                    class="px-4 py-2 bg-gray-50/70 border-t border-gray-100 flex items-center justify-between text-[10.5px] text-gray-500">
                     <span class="font-medium" x-text="paperLabel + ' • ' + orientation"></span>
                     <span class="font-semibold text-emerald-600" x-text="pageCount + ' hal'"></span>
                 </div>
@@ -518,7 +548,8 @@
                 class="sticky top-36 inline-flex items-center gap-1.5 bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold text-gray-600 hover:text-emerald-700 hover:border-emerald-300 hover:bg-emerald-50/60 shadow-sm transition cursor-pointer"
                 title="Buka Outline">
                 <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h10M4 18h14" />
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M4 6h16M4 12h10M4 18h14" />
                 </svg>
                 <span>Outline</span>
                 <svg class="w-3.5 h-3.5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -553,15 +584,13 @@
                     </template>
                 </div>
 
-                <div id="printable-paper" x-ref="printablePaper" :style="paperStyle()"
-                    class="relative box-border">
+                <div id="printable-paper" x-ref="printablePaper" :style="paperStyle()" class="relative box-border">
                     {{-- Page 1 sheet (always mounted so wire:ignore editors never re-mount) --}}
                     <div class="page-sheet absolute left-0 right-0 top-0 bg-white shadow-md rounded-b-sm"
                         :style="'height: ' + (Number(pageHeightCm) || 29.7) + 'cm;'">
                         {{-- Editable Header (top of Page 1) --}}
                         <div x-show="showHeader || pageNumberPos === 'top'" x-cloak x-ref="headerBox"
-                            :style="headerBoxStyle()"
-                            class="hf-header-box group z-20">
+                            :style="headerBoxStyle()" class="hf-header-box group z-20">
                             <div x-show="pageNumberPos === 'top'"
                                 :style="'padding: 0.15cm ' + (marginRight ?? 2.54) + 'cm 0.05cm ' + (marginLeft ?? 2.54) + 'cm;'"
                                 class="hf-page-num pointer-events-none select-none">
@@ -571,15 +600,17 @@
                                 class="hf-editable hf-content min-h-[28px] text-xs text-gray-800 print:min-h-0"
                                 contenteditable="true"
                                 data-placeholder="Ketik atau paste (Ctrl+V) gambar kop surat header di sini..."
-                                x-ref="headerEditor"
-                                @click="selectHfImage($event)"
-                                @paste="pasteImageInto($event, $refs.headerEditor)"
-                                @input="onHfInput('header')"></div>
-                            <div :class="headerIsEmpty ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'"
+                                x-ref="headerEditor" @click="selectHfImage($event)"
+                                @paste="pasteImageInto($event, $refs.headerEditor)" @input="onHfInput('header')">
+                            </div>
+                            <div :class="headerIsEmpty ? 'opacity-100' :
+                                'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'"
                                 class="hf-controls absolute left-0 right-0 top-full flex items-center justify-between px-2 py-0.5 bg-emerald-50/95 border border-emerald-200 rounded-b text-[11px] transition-opacity shadow-sm print:hidden">
                                 <div class="flex items-center gap-2">
-                                    <span class="px-1.5 py-0.5 rounded bg-emerald-500 text-white font-medium text-[10px]">Header</span>
-                                    <span x-show="pageNumberPos === 'top'" class="text-[10px] text-gray-500">Nomor halaman aktif</span>
+                                    <span
+                                        class="px-1.5 py-0.5 rounded bg-emerald-500 text-white font-medium text-[10px]">Header</span>
+                                    <span x-show="pageNumberPos === 'top'" class="text-[10px] text-gray-500">Nomor
+                                        halaman aktif</span>
                                 </div>
                                 <div class="flex items-center gap-1.5" x-show="showHeader">
                                     <button type="button" @click="$refs.headerImgInput.click()"
@@ -587,7 +618,8 @@
                                         Sisipkan Gambar</button>
                                     <input type="file" x-ref="headerImgInput" accept="image/*" class="hidden"
                                         @change="insertImageInto($event, $refs.headerEditor)">
-                                    <button type="button" @click="showHeader = false; selectedHfImg = null; $nextTick(() => updateHfHeights())"
+                                    <button type="button"
+                                        @click="showHeader = false; selectedHfImg = null; $nextTick(() => updateHfHeights())"
                                         class="px-1.5 py-0.5 rounded bg-white border border-gray-300 hover:bg-red-50 text-red-600 text-[10px]">Remove
                                         header</button>
                                 </div>
@@ -598,11 +630,14 @@
                         <div x-show="showFooter || pageNumberPos === 'bottom'" x-cloak x-ref="footerBox"
                             style="position: absolute; bottom: 0; left: 0; right: 0; padding: 0;"
                             class="hf-footer-box group z-20">
-                            <div :class="footerIsEmpty ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'"
+                            <div :class="footerIsEmpty ? 'opacity-100' :
+                                'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'"
                                 class="hf-controls absolute left-0 right-0 bottom-full flex items-center justify-between px-2 py-0.5 bg-emerald-50/95 border border-emerald-200 rounded-t text-[11px] transition-opacity shadow-sm print:hidden">
                                 <div class="flex items-center gap-2">
-                                    <span class="px-1.5 py-0.5 rounded bg-emerald-500 text-white font-medium text-[10px]">Footer</span>
-                                    <span x-show="pageNumberPos === 'bottom'" class="text-[10px] text-gray-500">Nomor halaman aktif</span>
+                                    <span
+                                        class="px-1.5 py-0.5 rounded bg-emerald-500 text-white font-medium text-[10px]">Footer</span>
+                                    <span x-show="pageNumberPos === 'bottom'" class="text-[10px] text-gray-500">Nomor
+                                        halaman aktif</span>
                                 </div>
                                 <div class="flex items-center gap-1.5" x-show="showFooter">
                                     <button type="button" @click="$refs.footerImgInput.click()"
@@ -610,7 +645,8 @@
                                         Sisipkan Gambar</button>
                                     <input type="file" x-ref="footerImgInput" accept="image/*" class="hidden"
                                         @change="insertImageInto($event, $refs.footerEditor)">
-                                    <button type="button" @click="showFooter = false; selectedHfImg = null; $nextTick(() => updateHfHeights())"
+                                    <button type="button"
+                                        @click="showFooter = false; selectedHfImg = null; $nextTick(() => updateHfHeights())"
                                         class="px-1.5 py-0.5 rounded bg-white border border-gray-300 hover:bg-red-50 text-red-600 text-[10px]">Remove
                                         footer</button>
                                 </div>
@@ -624,10 +660,9 @@
                                 class="hf-editable hf-content min-h-[24px] text-xs text-gray-800 print:min-h-0"
                                 contenteditable="true"
                                 data-placeholder="Ketik atau paste (Ctrl+V) gambar footer di sini..."
-                                x-ref="footerEditor"
-                                @click="selectHfImage($event)"
-                                @paste="pasteImageInto($event, $refs.footerEditor)"
-                                @input="onHfInput('footer')"></div>
+                                x-ref="footerEditor" @click="selectHfImage($event)"
+                                @paste="pasteImageInto($event, $refs.footerEditor)" @input="onHfInput('footer')">
+                            </div>
                         </div>
                     </div>
 
@@ -639,9 +674,11 @@
                                 class="hf-header-box pointer-events-none select-none"
                                 style="position: absolute; top: 0; left: 0; right: 0; padding: 0;">
                                 <div x-show="pageNumberPos === 'top'"
-                                    :style="'padding: 0.15cm ' + (marginRight ?? 2.54) + 'cm 0.05cm ' + (marginLeft ?? 2.54) + 'cm;'"
+                                    :style="'padding: 0.15cm ' + (marginRight ?? 2.54) + 'cm 0.05cm ' + (marginLeft ?? 2.54) +
+                                    'cm;'"
                                     class="hf-page-num" x-text="'Halaman ' + pg"></div>
-                                <div x-show="showHeader && !headerIsEmpty" class="hf-content" x-html="headerHtml"></div>
+                                <div x-show="showHeader && !headerIsEmpty" class="hf-content" x-html="headerHtml">
+                                </div>
                             </div>
                             <div x-show="showFooter || pageNumberPos === 'bottom'"
                                 class="hf-footer-box pointer-events-none select-none"
@@ -649,7 +686,8 @@
                                 <div x-show="pageNumberPos === 'bottom'"
                                     :style="'padding: 0 ' + (marginRight ?? 2.54) + 'cm 0.12cm ' + (marginLeft ?? 2.54) + 'cm;'"
                                     class="hf-page-num" x-text="'Halaman ' + pg"></div>
-                                <div x-show="showFooter && !footerIsEmpty" class="hf-content" x-html="footerHtml"></div>
+                                <div x-show="showFooter && !footerIsEmpty" class="hf-content" x-html="footerHtml">
+                                </div>
                             </div>
                         </div>
                     </template>
@@ -665,7 +703,8 @@
                 {{-- Paper size & page count indicator --}}
                 <div class="mt-2 flex items-center justify-between text-[11px] text-gray-500 px-0.5 print:hidden"
                     :style="rulerStyle()">
-                    <span x-text="paperLabel + ' (' + pageWidthCm + ' × ' + pageHeightCm + ' cm) • ' + orientation"></span>
+                    <span
+                        x-text="paperLabel + ' (' + pageWidthCm + ' × ' + pageHeightCm + ' cm) • ' + orientation"></span>
                     <span class="text-emerald-600 font-medium"
                         x-text="pageCount + ' halaman • header & footer otomatis di tiap halaman'"></span>
                 </div>
@@ -901,6 +940,10 @@
             list-style-type: decimal !important;
         }
 
+        #printable-paper .ProseMirror li p {
+            margin: 0.1rem 0 !important;
+        }
+
         #printable-paper .ProseMirror table {
             border-collapse: collapse;
             width: 100%;
@@ -944,6 +987,7 @@
         }
 
         @media print {
+
             html,
             body {
                 height: auto !important;
@@ -1156,12 +1200,12 @@
                 },
 
                 updateHfHeights() {
-                    this.headerHeightPx = (this.showHeader || this.pageNumberPos === 'top') && this.$refs.headerBox
-                        ? this.$refs.headerBox.offsetHeight
-                        : 0;
-                    this.footerHeightPx = (this.showFooter || this.pageNumberPos === 'bottom') && this.$refs.footerBox
-                        ? this.$refs.footerBox.offsetHeight
-                        : 0;
+                    this.headerHeightPx = (this.showHeader || this.pageNumberPos === 'top') && this.$refs.headerBox ?
+                        this.$refs.headerBox.offsetHeight :
+                        0;
+                    this.footerHeightPx = (this.showFooter || this.pageNumberPos === 'bottom') && this.$refs.footerBox ?
+                        this.$refs.footerBox.offsetHeight :
+                        0;
                     this.$nextTick(() => this.updatePageCount());
                 },
 
@@ -1224,7 +1268,8 @@
                                     const push = Math.max(0, gapMid - top);
                                     if (push > 0.5) {
                                         const exactMt = prevBottom !== null ? (gapMid - prevBottom) : push;
-                                        el.style.setProperty('margin-top', Math.max(0, exactMt).toFixed(1) + 'px', 'important');
+                                        el.style.setProperty('margin-top', Math.max(0, exactMt).toFixed(1) + 'px',
+                                            'important');
                                         el.dataset.pgPushed = '1';
                                         cumPush += push;
                                         top += push;
@@ -1278,13 +1323,17 @@
 
                         this.pageCount = Math.max(1, maxPage);
                     } finally {
-                        requestAnimationFrame(() => { this._isPaginating = false; });
+                        requestAnimationFrame(() => {
+                            this._isPaginating = false;
+                        });
                     }
                 },
 
                 extraPages() {
                     if (this.pageCount <= 1) return [];
-                    return Array.from({ length: this.pageCount - 1 }, (_, i) => i + 2);
+                    return Array.from({
+                        length: this.pageCount - 1
+                    }, (_, i) => i + 2);
                 },
 
                 extraSheetStyle(pg) {
@@ -1398,12 +1447,16 @@
 
                 rulerTicks() {
                     const max = Math.floor(Number(this.pageWidthCm) || 21);
-                    return Array.from({ length: max + 1 }, (_, i) => i);
+                    return Array.from({
+                        length: max + 1
+                    }, (_, i) => i);
                 },
 
                 rulerHalfTicks() {
                     const max = Math.floor(Number(this.pageWidthCm) || 21);
-                    return Array.from({ length: max }, (_, i) => i + 0.5).filter(v => v < (Number(this.pageWidthCm) || 21));
+                    return Array.from({
+                        length: max
+                    }, (_, i) => i + 0.5).filter(v => v < (Number(this.pageWidthCm) || 21));
                 },
 
                 paperStyle() {
@@ -1464,7 +1517,8 @@
                             if (file) {
                                 const reader = new FileReader();
                                 reader.onload = (e) => {
-                                    const img = `<img src="${e.target.result}" style="width: 100%; height: auto; display: block;">`;
+                                    const img =
+                                        `<img src="${e.target.result}" style="width: 100%; height: auto; display: block;">`;
                                     targetEl.focus();
                                     document.execCommand('insertHTML', false, img);
                                     this.onHfInput(targetEl === this.$refs.headerEditor ? 'header' : 'footer');
@@ -1520,7 +1574,10 @@
                 init() {
                     this.syncPrintPageStyle();
 
-                    this.$watch('pageWidthCm', () => { this.syncPrintPageStyle(); this.$nextTick(() => this.updateHfHeights()); });
+                    this.$watch('pageWidthCm', () => {
+                        this.syncPrintPageStyle();
+                        this.$nextTick(() => this.updateHfHeights());
+                    });
                     this.$watch('pageHeightCm', () => this.syncPrintPageStyle());
                     this.$watch('marginLeft', () => this.$nextTick(() => this.updateHfHeights()));
                     this.$watch('marginRight', () => this.$nextTick(() => this.updateHfHeights()));
@@ -1537,14 +1594,20 @@
                             this.$refs.headerEditor.innerHTML = this.headerHtml;
                             this.onHfInput('header');
                             this.$refs.headerEditor.querySelectorAll('img').forEach(img => {
-                                if (!img.complete) img.addEventListener('load', () => this.updateHfHeights(), { once: true });
+                                if (!img.complete) img.addEventListener('load', () => this
+                                    .updateHfHeights(), {
+                                        once: true
+                                    });
                             });
                         }
                         if (this.$refs.footerEditor && this.footerHtml) {
                             this.$refs.footerEditor.innerHTML = this.footerHtml;
                             this.onHfInput('footer');
                             this.$refs.footerEditor.querySelectorAll('img').forEach(img => {
-                                if (!img.complete) img.addEventListener('load', () => this.updateHfHeights(), { once: true });
+                                if (!img.complete) img.addEventListener('load', () => this
+                                    .updateHfHeights(), {
+                                        once: true
+                                    });
                             });
                         }
 
@@ -1635,7 +1698,8 @@
                 },
 
                 insertVariable(key) {
-                    _tiptapEditor?.chain().focus().insertContent('<span style="color: #dc2626;">@{{' + key + '}}</span> ').run();
+                    _tiptapEditor?.chain().focus().insertContent(
+                        '<span style="color: #dc2626;">@{{ ' + key + ' }}</span> ').run();
                     this.tick++;
                 },
 
@@ -1657,14 +1721,20 @@
                             this.$refs.headerEditor.innerHTML = window.getCompanyHeaderHtml();
                             this.onHfInput('header');
                             this.$refs.headerEditor.querySelectorAll('img').forEach(img => {
-                                if (!img.complete) img.addEventListener('load', () => this.updateHfHeights(), { once: true });
+                                if (!img.complete) img.addEventListener('load', () => this
+                                    .updateHfHeights(), {
+                                        once: true
+                                    });
                             });
                         }
                         if (this.$refs.footerEditor && typeof window.getCompanyFooterHtml === 'function') {
                             this.$refs.footerEditor.innerHTML = window.getCompanyFooterHtml();
                             this.onHfInput('footer');
                             this.$refs.footerEditor.querySelectorAll('img').forEach(img => {
-                                if (!img.complete) img.addEventListener('load', () => this.updateHfHeights(), { once: true });
+                                if (!img.complete) img.addEventListener('load', () => this
+                                    .updateHfHeights(), {
+                                        once: true
+                                    });
                             });
                         }
                         this.updateHfHeights();
@@ -1680,7 +1750,8 @@
                 },
 
                 syncAndSave() {
-                    const currentName = (this.$refs.nameInput ? this.$refs.nameInput.value : this.templateName || '').trim();
+                    const currentName = (this.$refs.nameInput ? this.$refs.nameInput.value : this.templateName || '')
+                        .trim();
                     this.templateName = this.$refs.nameInput ? this.$refs.nameInput.value : this.templateName;
                     if (!currentName) {
                         this.nameError = 'Nama template offering letter wajib diisi sebelum menyimpan.';
@@ -1691,12 +1762,12 @@
 
                     const rawContent = _tiptapEditor ? _tiptapEditor.getHTML() : this.content;
                     const cleanedContent = (rawContent || '').replace(/(<p>(\s|<br\s*\/?>|&nbsp;)*<\/p>)+$/gi, '');
-                    const headerHtml = this.$refs.headerEditor
-                        ? (this.checkElEmpty(this.$refs.headerEditor) ? '' : this.$refs.headerEditor.innerHTML)
-                        : (this.headerHtml || '');
-                    const footerHtml = this.$refs.footerEditor
-                        ? (this.checkElEmpty(this.$refs.footerEditor) ? '' : this.$refs.footerEditor.innerHTML)
-                        : (this.footerHtml || '');
+                    const headerHtml = this.$refs.headerEditor ?
+                        (this.checkElEmpty(this.$refs.headerEditor) ? '' : this.$refs.headerEditor.innerHTML) :
+                        (this.headerHtml || '');
+                    const footerHtml = this.$refs.footerEditor ?
+                        (this.checkElEmpty(this.$refs.footerEditor) ? '' : this.$refs.footerEditor.innerHTML) :
+                        (this.footerHtml || '');
                     const settings = {
                         paperSize: this.paperSize,
                         paperLabel: this.paperLabel,

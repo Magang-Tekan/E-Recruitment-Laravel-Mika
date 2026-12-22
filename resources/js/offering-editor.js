@@ -184,6 +184,7 @@ window.printOfferingDocument = function ({
         .print-body p { margin: 0.4rem 0; }
         .print-body ul { list-style-type: disc; padding-left: 1.5rem; margin: 0.5rem 0; }
         .print-body ol { list-style-type: decimal; padding-left: 1.5rem; margin: 0.5rem 0; }
+        .print-body li p { margin: 0.1rem 0; }
         .print-body table { border-collapse: collapse; width: 100%; margin: 0.65rem 0; }
         .print-body td, .print-body th { border: 1px solid #cbd5e1; padding: 5px 10px; vertical-align: top; }
         .print-body td p, .print-body th p { margin: 0; }

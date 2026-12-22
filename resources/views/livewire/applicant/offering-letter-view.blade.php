@@ -146,6 +146,8 @@
                 'color: #111827;',
                 $offeringLetter->rendered_content
             ) ?? $offeringLetter->rendered_content;
+            // Preserve empty paragraphs created in TipTap so blank lines do not collapse
+            $viewRenderedHtml = preg_replace('/<p(\b[^>]*)>\s*<\/p>/i', '<p$1>&nbsp;</p>', $viewRenderedHtml) ?? $viewRenderedHtml;
             $viewSigIdx = 0;
             $viewRenderedHtml = preg_replace_callback(
                 '/(<br\s*\/?>\s*){2,}(_{5,})/i',
@@ -398,8 +400,8 @@
             .ol-applicant-doc .ol-doc-body h2 { font-size: 1.375rem; font-weight: 700; line-height: 1.25; margin: 0.65rem 0; }
             .ol-applicant-doc .ol-doc-body h3 { font-size: 1.125rem; font-weight: 600; line-height: 1.25; margin: 0.5rem 0; }
             .ol-applicant-doc .ol-doc-body p { margin: 0.4rem 0; }
-            .ol-applicant-doc .ol-doc-body ul { list-style-type: disc; padding-left: 1.5rem; margin: 0.35rem 0; }
-            .ol-applicant-doc .ol-doc-body ol { list-style-type: decimal; padding-left: 1.5rem; margin: 0.35rem 0; }
+            .ol-applicant-doc .ol-doc-body ul { list-style-type: disc; padding-left: 1.5rem; margin: 0.5rem 0; }
+            .ol-applicant-doc .ol-doc-body ol { list-style-type: decimal; padding-left: 1.5rem; margin: 0.5rem 0; }
             .ol-applicant-doc .ol-doc-body li p { margin: 0.1rem 0; }
             .ol-applicant-doc .ol-doc-body table { border-collapse: collapse; width: 100%; margin: 0.65rem 0; }
             .ol-applicant-doc .ol-doc-body td, .ol-applicant-doc .ol-doc-body th { border: 1px solid #cbd5e1; padding: 5px 10px; vertical-align: top; }

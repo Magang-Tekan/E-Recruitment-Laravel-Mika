@@ -204,6 +204,9 @@ input[type="week"]::-webkit-calendar-picker-indicator:hover {
     display: list-item !important;
     list-style-type: decimal !important;
 }
+.ProseMirror li p {
+    margin: 0.1rem 0 !important;
+}
 .ProseMirror table {
     border-collapse: collapse;
     width: 100%;

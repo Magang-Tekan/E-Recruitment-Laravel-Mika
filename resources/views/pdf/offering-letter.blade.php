@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Offering Letter - {{ $offeringLetter->letter_number }}</title>
+@if (empty($offeringLetter->rendered_content))
     <style>
         @page {
             size: a4 portrait;
@@ -519,6 +520,7 @@
             color: #000000;
         }
     </style>
+@endif
 </head>
 <body>
 @if (!empty($offeringLetter->rendered_content))
@@ -535,6 +537,9 @@
         $tplMarginLeft = (float) ($tplSettings['marginLeft'] ?? 2.54);
         $tplMarginRight = (float) ($tplSettings['marginRight'] ?? 2.54);
         $tplLineSpacing = $tplSettings['lineSpacing'] ?? '1.15';
+        // DomPDF multiplies unitless line-height by DejaVu Sans's natural height ratio (1.2804x font-size)
+        // rather than font-size itself. Compensate so 10pt DejaVu Sans matches 11pt web editor line step.
+        $tplPdfLineHeight = round(max(0.75, ((float) $tplLineSpacing * 11) / (10 * 1.2804)), 3);
         $tplPageNumberPos = $tplSettings['pageNumberPos'] ?? 'none';
 
         $resolveLocalImgs = function (?string $html): string {
@@ -572,6 +577,8 @@
             'color: #111827;',
             $tplBodyHtml
         ) ?? $tplBodyHtml;
+        // Preserve empty paragraphs created in TipTap so DomPDF does not collapse blank lines
+        $tplBodyHtml = preg_replace('/<p(\b[^>]*)>\s*<\/p>/i', '<p$1>&nbsp;</p>', $tplBodyHtml) ?? $tplBodyHtml;
 
         $headerImgH = $tplHeaderHtml ? $estimateImgHeightCm($tplHeaderHtml, $tplPageWidth) : 0.0;
         $footerImgH = $tplFooterHtml ? $estimateImgHeightCm($tplFooterHtml, $tplPageWidth) : 0.0;
@@ -618,10 +625,13 @@
         body {
             font-family: 'DejaVu Sans', sans-serif;
             font-size: 10pt;
-            line-height: {{ $tplLineSpacing }};
+            line-height: {{ $tplPdfLineHeight }};
             color: #111827;
             margin: 0;
             padding: 0;
+        }
+        .tpl-body {
+            line-height: {{ $tplPdfLineHeight }};
         }
         .tpl-header {
             position: fixed;
@@ -644,18 +654,18 @@
             line-height: 1.2;
         }
         .tpl-page-num-val:after { content: counter(page); }
-        .tpl-body h1 { font-size: 19pt; font-weight: bold; line-height: 1.25; margin: 10pt 0; }
-        .tpl-body h2 { font-size: 14pt; font-weight: bold; line-height: 1.25; margin: 8pt 0; }
-        .tpl-body h3 { font-size: 12pt; font-weight: bold; line-height: 1.25; margin: 6pt 0; }
-        .tpl-body p { margin: 4.5pt 0; }
-        .tpl-body ul { list-style-type: disc; padding-left: 18pt; margin: 4pt 0; }
-        .tpl-body ol { list-style-type: decimal; padding-left: 18pt; margin: 4pt 0; }
-        .tpl-body li p { margin: 1.2pt 0; }
-        .tpl-body table { border-collapse: collapse; width: 100%; margin: 8pt 0; }
+        .tpl-body h1 { font-size: 19pt; font-weight: bold; line-height: 1.079; margin: 9pt 0; }
+        .tpl-body h2 { font-size: 14pt; font-weight: bold; line-height: 1.15; margin: 7.8pt 0; }
+        .tpl-body h3 { font-size: 12pt; font-weight: bold; line-height: 1.098; margin: 6pt 0; }
+        .tpl-body p { margin: 4.8pt 0; }
+        .tpl-body ul { list-style-type: disc; padding-left: 18pt; margin: 6pt 0; }
+        .tpl-body ol { list-style-type: decimal; padding-left: 18pt; margin: 6pt 0; }
+        .tpl-body li p { margin: 0.6pt 0; }
+        .tpl-body table { border-collapse: collapse; width: 100%; margin: 7.8pt 0; }
         .tpl-body td, .tpl-body th { border: 1px solid #cbd5e1; padding: 4pt 8pt; vertical-align: top; }
         .tpl-body td p, .tpl-body th p { margin: 0; }
         .tpl-body th { background-color: #f8fafc; font-weight: bold; }
-        .tpl-body table[data-sig-grid] { margin-top: 18pt; }
+        .tpl-body table[data-sig-grid] { margin-top: 15pt; }
         .tpl-body table[data-sig-grid] td, .tpl-body table[data-sig-grid] th { border: none !important; padding: 4pt 8pt !important; background: transparent !important; width: 50%; text-align: center !important; }
         .tpl-body img { max-width: 100%; height: auto; }
         .tpl-body .page-break,

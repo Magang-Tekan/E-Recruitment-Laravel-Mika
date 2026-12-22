@@ -39,10 +39,17 @@ class AknuHistoricalAuditSeeder extends Seeder
         $appTz = config('app.timezone', 'Asia/Jakarta');
 
         $accountCreatedAt = Carbon::parse('2026-07-27 09:00:00', 'Asia/Jakarta')->timezone($appTz);
+        $reviewedAt = Carbon::parse('2026-07-28 08:30:00', 'Asia/Jakarta')->timezone($appTz);
+        $testDate = Carbon::parse('2026-07-28 09:00:00', 'Asia/Jakarta')->timezone($appTz);
+        $interviewDate = Carbon::parse('2026-07-30 10:00:00', 'Asia/Jakarta')->timezone($appTz);
         $offeringLetterAt = Carbon::parse('2026-07-31 10:00:00', 'Asia/Jakarta')->timezone($appTz);
         $offeringExpiredAt = Carbon::parse('2026-08-02 23:59:59', 'Asia/Jakarta')->timezone($appTz);
         $joinDate = '2026-08-03';
         $contractEndDate = null; // Isi mis. '2027-08-02' jika status kontrak (PKWT)
+
+        $interviewLocation = null; // null = pakai alamat perusahaan / lokasi lowongan
+        $interviewMeetingLink = null; // Isi URL jika wawancara dilakukan online
+        $interviewerUserId = null; // null = fallback ke user admin
 
         $nik = null; // Isi 16 digit NIK asli jika tersedia
         $email = 'aknuhandoko@gmail.com';
@@ -201,10 +208,16 @@ class AknuHistoricalAuditSeeder extends Seeder
 
         DB::transaction(function () use (
             $accountCreatedAt,
+            $reviewedAt,
+            $testDate,
+            $interviewDate,
             $offeringLetterAt,
             $offeringExpiredAt,
             $joinDate,
             $contractEndDate,
+            $interviewLocation,
+            $interviewMeetingLink,
+            $interviewerUserId,
             $nik,
             $email,
             $fullName,
@@ -515,6 +528,8 @@ class AknuHistoricalAuditSeeder extends Seeder
             }
 
             // 11. Application Status History (idempotent per job_applications_id)
+            // Timeline pra-sistem: Daftar (27 Jul) -> Berkas & Tes (28 Jul) -> Wawancara (30 Jul) -> OL / Diterima (31 Jul)
+            // Catatan audit: tes DISC & PAPI tidak diisi jawaban/skor rekaan agar integritas data tetap terjaga.
             DB::table('application_status_history')
                 ->where('job_applications_id', $jobAppId)
                 ->delete();
@@ -529,12 +544,61 @@ class AknuHistoricalAuditSeeder extends Seeder
                 ],
                 [
                     'job_applications_id' => $jobAppId,
+                    'status' => 'Reviewed',
+                    'notes' => 'Lolos seleksi berkas/administrasi pra-sistem (arsip historis).',
+                    'changed_by' => $adminUserId,
+                    'changed_at' => $reviewedAt,
+                ],
+                [
+                    'job_applications_id' => $jobAppId,
+                    'status' => 'Shortlisted',
+                    'notes' => 'Tahap tes (DISC & PAPI Kostick) dilaksanakan pra-sistem pada 28 Juli 2026. Lembar jawaban/skor asli tidak diinput ke sistem (arsip historis).',
+                    'changed_by' => $adminUserId,
+                    'changed_at' => $testDate,
+                ],
+                [
+                    'job_applications_id' => $jobAppId,
+                    'status' => 'Interview',
+                    'notes' => 'Wawancara dilaksanakan pra-sistem pada 30 Juli 2026 (arsip historis).',
+                    'changed_by' => $adminUserId,
+                    'changed_at' => $interviewDate,
+                ],
+                [
+                    'job_applications_id' => $jobAppId,
                     'status' => 'Accepted',
                     'notes' => $migrationNote,
                     'changed_by' => $adminUserId,
                     'changed_at' => $offeringLetterAt,
                 ],
             ]);
+
+            // 11b. Interview Schedule (idempotent per job_applications_id)
+            $interviewData = [
+                'job_applications_id' => $jobAppId,
+                'users_id' => $interviewerUserId ?: $adminUserId,
+                'interview_date' => $interviewDate,
+                'location' => $interviewLocation ?: ($job->company?->formatted_address ?: $workLocation),
+                'meeting_link' => $interviewMeetingLink,
+                'status' => 'Completed',
+                'notes' => 'Wawancara historis pra-sistem (30 Juli 2026). Tidak ada log undangan email/WA karena dilakukan sebelum sistem digunakan.',
+                'confirmation_status' => 'confirmed',
+                'confirmation_channel' => null,
+                'confirmation_notes' => null,
+                'confirmed_at' => null,
+                'email_invitation_sent_at' => null,
+                'whatsapp_invitation_sent_at' => null,
+                'reminder_sent_at' => null,
+            ];
+
+            $existingInterview = DB::table('interview_schedule')
+                ->where('job_applications_id', $jobAppId)
+                ->first();
+
+            if ($existingInterview) {
+                DB::table('interview_schedule')->where('id', $existingInterview->id)->update($interviewData);
+            } else {
+                DB::table('interview_schedule')->insert($interviewData);
+            }
 
             // 12. Offering Letter (created_at = 31 Juli 2026, join_date = 3 Agustus 2026)
             $checklistItems = [
@@ -601,7 +665,7 @@ class AknuHistoricalAuditSeeder extends Seeder
 
         $tplLabel = $template ? $template->name : 'Default Layout';
         $formattedSalary = 'Rp ' . number_format($salaryAmount, 0, ',', '.');
-        $this->command?->info("Seeder selesai: {$fullName} ({$email}) | Akun: 27 Juli 2026 | OL ({$letterNumber}): 31 Juli 2026 | Masuk: 3 Agustus 2026 | Posisi: {$job->title} | Gaji: {$formattedSalary} | Template: {$tplLabel}.");
+        $this->command?->info("Seeder selesai: {$fullName} ({$email}) | Akun: 27 Juli 2026 | Tes: 28 Juli 2026 (arsip pra-sistem) | Wawancara: 30 Juli 2026 (Completed) | OL ({$letterNumber}): 31 Juli 2026 | Masuk: 3 Agustus 2026 | Posisi: {$job->title} | Gaji: {$formattedSalary} | Template: {$tplLabel}.");
     }
 
     protected function renderTemplateContent(OfferingLetterTemplate $template, array $data): string

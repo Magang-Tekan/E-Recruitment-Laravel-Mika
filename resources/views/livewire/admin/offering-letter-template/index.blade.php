@@ -55,7 +55,8 @@
 
     {{-- Flash Message --}}
     @if (session('success'))
-        <div x-data="{ show: true }" x-show="show" x-init="setTimeout(() => show = false, 4500)" x-transition.opacity
+        <div wire:key="tpl-index-flash-{{ hrtime(true) }}" x-data="{ show: true }" x-show="show"
+            x-init="setTimeout(() => show = false, 2000)" x-transition.opacity.duration.300ms
             class="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-[#93F514] text-xs font-semibold">
             <div class="flex items-center gap-2.5">
                 <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
