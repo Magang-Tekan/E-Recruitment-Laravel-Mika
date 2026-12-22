@@ -603,20 +603,52 @@
         // Inject signatures directly into template signature slots (above ____ lines) when present
         $sigMatchIdx = 0;
         $sigSlotCount = 0;
+        $adminSigInjected = false;
+        $candidateSigInjected = false;
+        $renderSigSpan = fn (string $sigPath): string =>
+            '<span style="display: block; height: 94pt; margin: 4pt 0 2pt 0;"><img src="' . $sigPath . '" style="max-height: 90pt; max-width: 200pt; width: auto; height: auto; display: inline-block;"></span>';
+
         $tplBodyHtml = preg_replace_callback(
-            '/(<br\s*\/?>\s*){2,}(_{5,})/i',
-            function ($m) use (&$sigMatchIdx, &$sigSlotCount, $tplAdminSig, $tplCandidateSig) {
+            '/(?:<br\s*\/?>\s*(?:&nbsp;|\x{00A0})?\s*){2,}((?:<(?:strong|b|span|u|em)\b[^>]*>\s*)*_{5,})/iu',
+            function ($m) use (&$sigMatchIdx, &$sigSlotCount, &$adminSigInjected, &$candidateSigInjected, $tplAdminSig, $tplCandidateSig, $renderSigSpan) {
                 $sigSlotCount++;
-                $sigPath = $sigMatchIdx === 0 ? $tplAdminSig : ($sigMatchIdx === 1 ? $tplCandidateSig : null);
+                $isAdminSlot = $sigMatchIdx === 0;
+                $sigPath = $isAdminSlot ? $tplAdminSig : ($sigMatchIdx === 1 ? $tplCandidateSig : null);
                 $sigMatchIdx++;
                 if ($sigPath) {
-                    return '<span style="display: block; height: 94pt; margin: 4pt 0 2pt 0;"><img src="' . $sigPath . '" style="max-height: 90pt; max-width: 200pt; width: auto; height: auto; display: inline-block;"></span>' . $m[2];
+                    if ($isAdminSlot) $adminSigInjected = true;
+                    else $candidateSigInjected = true;
+                    return $renderSigSpan($sigPath) . $m[1];
                 }
                 return $m[0];
             },
             $tplBodyHtml
         ) ?? $tplBodyHtml;
-        $showFallbackSigStrip = ($sigSlotCount === 0) && ($tplAdminSig || $tplCandidateSig);
+
+        // Fallback for templates where a signature line (_____) is separated by <p> instead of multiple <br>
+        if (($tplAdminSig && ! $adminSigInjected) || ($tplCandidateSig && ! $candidateSigInjected)) {
+            $fallbackUnderlineIdx = 0;
+            $tplBodyHtml = preg_replace_callback(
+                '/((?:<(?:strong|b|span|u|em)\b[^>]*>\s*)*_{5,})/iu',
+                function ($m) use (&$fallbackUnderlineIdx, &$sigSlotCount, &$adminSigInjected, &$candidateSigInjected, $tplAdminSig, $tplCandidateSig, $renderSigSpan) {
+                    $idx = $fallbackUnderlineIdx++;
+                    if ($idx === 0 && $tplAdminSig && ! $adminSigInjected) {
+                        $sigSlotCount++;
+                        $adminSigInjected = true;
+                        return $renderSigSpan($tplAdminSig) . $m[1];
+                    }
+                    if ($idx === 1 && $tplCandidateSig && ! $candidateSigInjected) {
+                        $sigSlotCount++;
+                        $candidateSigInjected = true;
+                        return $renderSigSpan($tplCandidateSig) . $m[1];
+                    }
+                    return $m[0];
+                },
+                $tplBodyHtml
+            ) ?? $tplBodyHtml;
+        }
+
+        $showFallbackSigStrip = ($tplAdminSig && ! $adminSigInjected) || ($tplCandidateSig && ! $candidateSigInjected);
     @endphp
     <style>
         @page {

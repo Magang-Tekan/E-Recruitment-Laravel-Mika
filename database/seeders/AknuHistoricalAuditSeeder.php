@@ -175,17 +175,41 @@ class AknuHistoricalAuditSeeder extends Seeder
         $workLocation = $workLocationOverride ?: ($job->location ?: 'Semarang');
 
         // Jika file TTD ada di database/seeders/assets/, salin ke public disk (volume app_storage)
-        if ($applicantSignaturePath && is_file($applicantSignatureSeedAsset)) {
-            Storage::disk('public')->put($applicantSignaturePath, file_get_contents($applicantSignatureSeedAsset));
-            $this->command?->info("File TTD pelamar disalin dari seeder assets ke storage/app/public/{$applicantSignaturePath}.");
-        }
+        $copySeedSignature = function (?string $relativeTarget, string $seedAsset, string $label): bool {
+            if (! $relativeTarget || ! is_file($seedAsset)) {
+                return false;
+            }
 
-        $adminAssetCopied = false;
-        if ($adminSignaturePath && is_file($adminSignatureSeedAsset)) {
-            Storage::disk('public')->put($adminSignaturePath, file_get_contents($adminSignatureSeedAsset));
-            $adminAssetCopied = true;
-            $this->command?->info("File TTD HRD/Admin disalin dari seeder assets ke storage/app/public/{$adminSignaturePath}.");
-        }
+            $bytes = @file_get_contents($seedAsset);
+            if ($bytes === false || $bytes === '') {
+                $this->command?->error("Gagal membaca file aset TTD {$label}: {$seedAsset}");
+                return false;
+            }
+
+            $absTarget = storage_path('app/public/' . ltrim($relativeTarget, '/'));
+            $written = Storage::disk('public')->put($relativeTarget, $bytes);
+
+            if (! $written || ! is_file($absTarget) || (int) @filesize($absTarget) === 0) {
+                $dir = dirname($absTarget);
+                if (! is_dir($dir)) {
+                    @mkdir($dir, 0775, true);
+                }
+                $written = @file_put_contents($absTarget, $bytes) !== false;
+            }
+
+            if ($written && is_file($absTarget) && (int) @filesize($absTarget) > 0) {
+                @chmod($absTarget, 0644);
+                $size = (int) @filesize($absTarget);
+                $this->command?->info("File TTD {$label} berhasil disalin ke storage/app/public/{$relativeTarget} ({$size} bytes).");
+                return true;
+            }
+
+            $this->command?->error("GAGAL menyalin file TTD {$label} ke {$absTarget} (cek permission/owner storage/app/public/signatures).");
+            return false;
+        };
+
+        $copySeedSignature($applicantSignaturePath, $applicantSignatureSeedAsset, 'pelamar');
+        $adminAssetCopied = $copySeedSignature($adminSignaturePath, $adminSignatureSeedAsset, 'HRD/Admin');
 
         $adminUser = User::find($adminUserId);
         $resolvedApplicantSig = OfferingLetter::resolvePublicStorageFilePath($applicantSignaturePath)
@@ -626,6 +650,16 @@ class AknuHistoricalAuditSeeder extends Seeder
                 ]);
             }
 
+            $targetOl = $existingOl ?: DB::table('offering_letters')
+                ->where('job_application_id', $jobAppId)
+                ->first();
+
+            $finalAdminSig = $resolvedAdminSig ?: ($targetOl->admin_signature_path ?? null);
+            $finalApplicantSig = $resolvedApplicantSig ?: ($targetOl->signature_path ?? null);
+            $finalSignedAt = $finalApplicantSig
+                ? ($resolvedApplicantSig ? $signedAt : ($targetOl->signed_at ?? $signedAt))
+                : null;
+
             $offeringData = [
                 'job_application_id' => $jobAppId,
                 'created_by' => $adminUserId,
@@ -644,17 +678,13 @@ class AknuHistoricalAuditSeeder extends Seeder
                 'rendered_content' => $renderedContent,
                 'checklist_items' => json_encode($checklistItems),
                 'status' => 'accepted',
-                'admin_signature_path' => $resolvedAdminSig,
-                'signature_path' => $resolvedApplicantSig,
-                'signed_at' => $resolvedApplicantSig ? $signedAt : null,
+                'admin_signature_path' => $finalAdminSig,
+                'signature_path' => $finalApplicantSig,
+                'signed_at' => $finalSignedAt,
                 'signed_ip' => null, // Tidak memalsukan IP pra-sistem
                 'created_at' => $offeringLetterAt,
                 'updated_at' => $offeringLetterAt,
             ];
-
-            $targetOl = $existingOl ?: DB::table('offering_letters')
-                ->where('job_application_id', $jobAppId)
-                ->first();
 
             if ($targetOl) {
                 DB::table('offering_letters')->where('id', $targetOl->id)->update($offeringData);
@@ -665,7 +695,7 @@ class AknuHistoricalAuditSeeder extends Seeder
 
         $tplLabel = $template ? $template->name : 'Default Layout';
         $formattedSalary = 'Rp ' . number_format($salaryAmount, 0, ',', '.');
-        $this->command?->info("Seeder selesai: {$fullName} ({$email}) | Akun: 27 Juli 2026 | Tes: 28 Juli 2026 (arsip pra-sistem) | Wawancara: 30 Juli 2026 (Completed) | OL ({$letterNumber}): 31 Juli 2026 | Masuk: 3 Agustus 2026 | Posisi: {$job->title} | Gaji: {$formattedSalary} | Template: {$tplLabel}.");
+        $this->command?->info("Seeder selesai: {$fullName} ({$email}) | Akun: 27 Juli 2026 | Tes: 28 Juli 2026 (arsip pra-sistem) | Wawancara: 30 Juli 2026 (Completed) | OL ({$letterNumber}): 31 Juli 2026 | Masuk: 3 Agustus 2026 | Posisi: {$job->title} | Gaji: {$formattedSalary} | Template: {$tplLabel} | TTD Admin: " . ($resolvedAdminSig ?: 'NULL') . " | TTD Pelamar: " . ($resolvedApplicantSig ?: 'NULL') . ".");
     }
 
     protected function renderTemplateContent(OfferingLetterTemplate $template, array $data): string

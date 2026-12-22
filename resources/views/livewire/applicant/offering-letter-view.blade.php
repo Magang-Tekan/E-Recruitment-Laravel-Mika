@@ -149,18 +149,44 @@
             // Preserve empty paragraphs created in TipTap so blank lines do not collapse
             $viewRenderedHtml = preg_replace('/<p(\b[^>]*)>\s*<\/p>/i', '<p$1>&nbsp;</p>', $viewRenderedHtml) ?? $viewRenderedHtml;
             $viewSigIdx = 0;
+            $viewAdminInjected = false;
+            $viewCandInjected = false;
+            $renderViewSigSpan = fn (string $sigUrl): string =>
+                '<span style="display: block; height: 50px; margin: 3px 0 2px 0;"><img src="' . e($sigUrl) . '" alt="Tanda Tangan" style="max-height: 48px; width: auto; display: inline-block;"></span>';
             $viewRenderedHtml = preg_replace_callback(
-                '/(<br\s*\/?>\s*){2,}(_{5,})/i',
-                function ($m) use (&$viewSigIdx, $viewAdminSigUrl, $viewCandidateSigUrl) {
-                    $sigUrl = $viewSigIdx === 0 ? $viewAdminSigUrl : ($viewSigIdx === 1 ? $viewCandidateSigUrl : null);
+                '/(?:<br\s*\/?>\s*(?:&nbsp;|\x{00A0})?\s*){2,}((?:<(?:strong|b|span|u|em)\b[^>]*>\s*)*_{5,})/iu',
+                function ($m) use (&$viewSigIdx, &$viewAdminInjected, &$viewCandInjected, $viewAdminSigUrl, $viewCandidateSigUrl, $renderViewSigSpan) {
+                    $isAdminSlot = $viewSigIdx === 0;
+                    $sigUrl = $isAdminSlot ? $viewAdminSigUrl : ($viewSigIdx === 1 ? $viewCandidateSigUrl : null);
                     $viewSigIdx++;
                     if ($sigUrl) {
-                        return '<span style="display: block; height: 50px; margin: 3px 0 2px 0;"><img src="' . e($sigUrl) . '" alt="Tanda Tangan" style="max-height: 48px; width: auto; display: inline-block;"></span>' . $m[2];
+                        if ($isAdminSlot) $viewAdminInjected = true;
+                        else $viewCandInjected = true;
+                        return $renderViewSigSpan($sigUrl) . $m[1];
                     }
                     return $m[0];
                 },
                 $viewRenderedHtml
             ) ?? $viewRenderedHtml;
+            if (($viewAdminSigUrl && ! $viewAdminInjected) || ($viewCandidateSigUrl && ! $viewCandInjected)) {
+                $viewFallbackIdx = 0;
+                $viewRenderedHtml = preg_replace_callback(
+                    '/((?:<(?:strong|b|span|u|em)\b[^>]*>\s*)*_{5,})/iu',
+                    function ($m) use (&$viewFallbackIdx, &$viewAdminInjected, &$viewCandInjected, $viewAdminSigUrl, $viewCandidateSigUrl, $renderViewSigSpan) {
+                        $idx = $viewFallbackIdx++;
+                        if ($idx === 0 && $viewAdminSigUrl && ! $viewAdminInjected) {
+                            $viewAdminInjected = true;
+                            return $renderViewSigSpan($viewAdminSigUrl) . $m[1];
+                        }
+                        if ($idx === 1 && $viewCandidateSigUrl && ! $viewCandInjected) {
+                            $viewCandInjected = true;
+                            return $renderViewSigSpan($viewCandidateSigUrl) . $m[1];
+                        }
+                        return $m[0];
+                    },
+                    $viewRenderedHtml
+                ) ?? $viewRenderedHtml;
+            }
         @endphp
 
         <!-- Dokumen Offering Letter (1:1 sesuai Template Admin) -->
