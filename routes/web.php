@@ -342,22 +342,43 @@ Route::get('offering-letters/{id}/download', function (int $id) {
     );
 
     $tplSettings = $offeringLetter->template?->settings ?? [];
-    $paperSize = strtolower((string) ($tplSettings['paperSize'] ?? 'a4'));
+    $requestedPaper = strtolower((string) request()->query('paper', ''));
+    $paperSize = in_array($requestedPaper, ['a4', 'f4', 'letter'], true)
+        ? $requestedPaper
+        : strtolower((string) ($tplSettings['paperSize'] ?? 'a4'));
     $orientation = strtolower((string) ($tplSettings['orientation'] ?? 'portrait')) === 'landscape' ? 'landscape' : 'portrait';
-    $dompdfPaper = match ($paperSize) {
-        'letter' => 'letter',
-        'legal' => 'legal',
-        'f4' => [0, 0, 609.45, 935.43], // 215mm x 330mm
-        'a4' => 'a4',
+
+    [$dompdfPaper, $paperWidthCm, $paperHeightCm, $cssPageSize] = match ($paperSize) {
+        'letter' => ['letter', 21.59, 27.94, '215.9mm 279.4mm'],
+        'legal' => ['legal', 21.59, 35.56, '215.9mm 355.6mm'],
+        'f4' => [[0, 0, 609.45, 935.43], 21.5, 33.0, '215mm 330mm'], // F4/Folio Indonesia 215mm x 330mm
+        'a4' => ['a4', 21.0, 29.7, '210mm 297mm'],
         default => [
-            0,
-            0,
-            (float) ($tplSettings['pageWidthCm'] ?? 21) * 28.3464567,
-            (float) ($tplSettings['pageHeightCm'] ?? 29.7) * 28.3464567,
+            [
+                0,
+                0,
+                (float) ($tplSettings['pageWidthCm'] ?? 21) * 28.3464567,
+                (float) ($tplSettings['pageHeightCm'] ?? 29.7) * 28.3464567,
+            ],
+            (float) ($tplSettings['pageWidthCm'] ?? 21),
+            (float) ($tplSettings['pageHeightCm'] ?? 29.7),
+            ((float) ($tplSettings['pageWidthCm'] ?? 21) * 10) . 'mm ' . ((float) ($tplSettings['pageHeightCm'] ?? 29.7) * 10) . 'mm',
         ],
     };
 
-    $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.offering-letter', compact('offeringLetter'))
+    if ($orientation === 'landscape' && $paperWidthCm < $paperHeightCm) {
+        [$paperWidthCm, $paperHeightCm] = [$paperHeightCm, $paperWidthCm];
+        $cssPageSize = ($paperWidthCm * 10) . 'mm ' . ($paperHeightCm * 10) . 'mm';
+    }
+
+    $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.offering-letter', compact(
+        'offeringLetter',
+        'paperSize',
+        'orientation',
+        'paperWidthCm',
+        'paperHeightCm',
+        'cssPageSize'
+    ))
         ->setPaper($dompdfPaper, $orientation)
         ->setOption([
             'isHtml5ParserEnabled' => true,

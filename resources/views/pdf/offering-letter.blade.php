@@ -6,7 +6,7 @@
 @if (empty($offeringLetter->rendered_content))
     <style>
         @page {
-            size: a4 portrait;
+            size: {{ $cssPageSize ?? '210mm 297mm' }};
             margin: 11mm 15mm 14mm 15mm;
         }
 
@@ -527,11 +527,12 @@
     @php
         $tpl = $offeringLetter->template;
         $tplSettings = $tpl?->settings ?? [];
-        $tplPageWidth = (float) ($tplSettings['pageWidthCm'] ?? 21);
-        $tplPageHeight = (float) ($tplSettings['pageHeightCm'] ?? 29.7);
-        if (strtolower((string) ($tplSettings['orientation'] ?? 'portrait')) === 'landscape' && $tplPageWidth < $tplPageHeight) {
+        $tplPageWidth = (float) ($paperWidthCm ?? ($tplSettings['pageWidthCm'] ?? 21));
+        $tplPageHeight = (float) ($paperHeightCm ?? ($tplSettings['pageHeightCm'] ?? 29.7));
+        if (strtolower((string) ($orientation ?? ($tplSettings['orientation'] ?? 'portrait'))) === 'landscape' && $tplPageWidth < $tplPageHeight) {
             [$tplPageWidth, $tplPageHeight] = [$tplPageHeight, $tplPageWidth];
         }
+        $resolvedCssPageSize = $cssPageSize ?? (($tplPageWidth * 10) . 'mm ' . ($tplPageHeight * 10) . 'mm');
         $tplMarginTop = (float) ($tplSettings['marginTop'] ?? 2.54);
         $tplMarginBottom = (float) ($tplSettings['marginBottom'] ?? 2.54);
         $tplMarginLeft = (float) ($tplSettings['marginLeft'] ?? 2.54);
@@ -600,68 +601,103 @@
         $tplAdminSig = \App\Models\OfferingLetter::resolvePublicStorageFilePath($offeringLetter->admin_signature_path);
         $tplCandidateSig = \App\Models\OfferingLetter::resolvePublicStorageFilePath($offeringLetter->signature_path);
 
-        // Inject signatures directly into template signature slots (above ____ lines) when present.
-        // Replaces both consecutive <br> lines AND blank <p></p>/<p>&nbsp;</p>/<p><br></p> spacers so
-        // left (HRD) and right (candidate) signature lines align on the exact same baseline.
+        // Inject signatures directly into template signature slots.
+        // Supports both the structured 3-row table (data-sig-row="space") and legacy 1-row (_____) blocks,
+        // keeping identical fixed height on both left (HRD) and right (candidate) columns.
         $sigMatchIdx = 0;
         $sigSlotCount = 0;
         $adminSigInjected = false;
         $candidateSigInjected = false;
-        $renderSigSpan = fn (string $sigPath): string =>
-            '<span style="display: block; height: 94pt; margin: 4pt 0 2pt 0;"><img src="' . $sigPath . '" style="max-height: 90pt; max-width: 200pt; width: auto; height: auto; display: inline-block;"></span>';
+        $handledStructuredSigGrid = false;
+        $renderSigSpan = fn (?string $sigPath): string => $sigPath
+            ? '<span style="display: block; height: 115px; padding: 2px 0; text-align: center; line-height: 115px;"><img src="' . $sigPath . '" style="height: 105px; max-height: 115px; max-width: 280px; width: auto; display: inline-block; vertical-align: middle;"></span>'
+            : '<span style="display: block; height: 115px; padding: 2px 0; text-align: center; line-height: 115px;">&nbsp;</span>';
 
-        $wsNbsp = '(?:\s|&nbsp;|\x{00A0})*';
-        $blankP = '<p\b[^>]*>(?:\s|<br\s*\/?>|&nbsp;|\x{00A0}|<\/?(?:span|strong|b|em|u)\b[^>]*>)*<\/p>' . $wsNbsp;
-        $sigSlotPattern = '/(?:'
-            . '(?:<br\s*\/?>' . $wsNbsp . ')*(<\/p>\s*)(?:' . $blankP . ')+(<p\b[^>]*>)(?:\s|<br\s*\/?>|&nbsp;|\x{00A0})*'
-            . '|'
-            . '(?:<br\s*\/?>' . $wsNbsp . '){2,}'
-            . ')((?:<(?:strong|b|span|u|em)\b[^>]*>' . $wsNbsp . ')*_{5,})/iu';
-
-        $tplBodyHtml = preg_replace_callback(
-            $sigSlotPattern,
-            function ($m) use (&$sigMatchIdx, &$sigSlotCount, &$adminSigInjected, &$candidateSigInjected, $tplAdminSig, $tplCandidateSig, $renderSigSpan) {
-                $sigSlotCount++;
-                $isAdminSlot = $sigMatchIdx === 0;
-                $sigPath = $isAdminSlot ? $tplAdminSig : ($sigMatchIdx === 1 ? $tplCandidateSig : null);
-                $sigMatchIdx++;
-                if ($sigPath) {
-                    if ($isAdminSlot) $adminSigInjected = true;
-                    else $candidateSigInjected = true;
-                    return ($m[1] ?? '') . ($m[2] ?? '') . $renderSigSpan($sigPath) . $m[3];
-                }
-                return $m[0];
-            },
-            $tplBodyHtml
-        ) ?? $tplBodyHtml;
-
-        // Fallback if a signature line (_____) has no preceding blank <p> or double <br>
-        if (($tplAdminSig && ! $adminSigInjected) || ($tplCandidateSig && ! $candidateSigInjected)) {
-            $fallbackUnderlineIdx = 0;
+        if (preg_match('/<tr\b[^>]*data-sig-row="space"[^>]*>/i', $tplBodyHtml)) {
+            $handledStructuredSigGrid = true;
             $tplBodyHtml = preg_replace_callback(
-                '/((?:<(?:strong|b|span|u|em)\b[^>]*>\s*)*_{5,})/iu',
-                function ($m) use (&$fallbackUnderlineIdx, &$sigSlotCount, &$adminSigInjected, &$candidateSigInjected, $tplAdminSig, $tplCandidateSig, $renderSigSpan) {
-                    $idx = $fallbackUnderlineIdx++;
-                    if ($idx === 0 && $tplAdminSig && ! $adminSigInjected) {
-                        $sigSlotCount++;
-                        $adminSigInjected = true;
-                        return $renderSigSpan($tplAdminSig) . $m[1];
+                '/(<tr\b[^>]*data-sig-row="space"[^>]*>)(.*?)(<\/tr>)/is',
+                function ($rowMatch) use (&$sigSlotCount, &$adminSigInjected, &$candidateSigInjected, $tplAdminSig, $tplCandidateSig) {
+                    $cellIdx = 0;
+                    $cellsHtml = preg_replace_callback(
+                        '/(<td\b[^>]*>)(.*?)(<\/td>)/is',
+                        function ($cellMatch) use (&$cellIdx, &$sigSlotCount, &$adminSigInjected, &$candidateSigInjected, $tplAdminSig, $tplCandidateSig) {
+                            $idx = $cellIdx++;
+                            $sigSlotCount++;
+                            $sigPath = $idx === 0 ? $tplAdminSig : ($idx === 1 ? $tplCandidateSig : null);
+                            if ($sigPath) {
+                                if ($idx === 0) $adminSigInjected = true;
+                                else $candidateSigInjected = true;
+                                $img = '<img src="' . $sigPath . '" style="height: 105px; max-height: 115px; max-width: 280px; width: auto; display: block; margin: 0 auto;">';
+                                return $cellMatch[1] . $img . $cellMatch[3];
+                            }
+                            return $cellMatch[1] . '<p style="text-align: center;">&nbsp;</p>' . $cellMatch[3];
+                        },
+                        $rowMatch[2]
+                    ) ?? $rowMatch[2];
+                    return $rowMatch[1] . $cellsHtml . $rowMatch[3];
+                },
+                $tplBodyHtml,
+                1
+            ) ?? $tplBodyHtml;
+        }
+
+        if (! $handledStructuredSigGrid) {
+            $wsNbsp = '(?:\s|&nbsp;|\x{00A0})*';
+            $blankP = '<p\b[^>]*>(?:\s|<br\s*\/?>|&nbsp;|\x{00A0}|<\/?(?:span|strong|b|em|u)\b[^>]*>)*<\/p>' . $wsNbsp;
+            $sigSlotPattern = '/(?:'
+                . '(?:<br\s*\/?>' . $wsNbsp . ')*(<\/p>\s*)(?:' . $blankP . ')+(<p\b[^>]*>)(?:\s|<br\s*\/?>|&nbsp;|\x{00A0})*'
+                . '|'
+                . '(?:<br\s*\/?>' . $wsNbsp . '){2,}'
+                . ')((?:<(?:strong|b|span|u|em)\b[^>]*>' . $wsNbsp . ')*_{5,})/iu';
+
+            $tplBodyHtml = preg_replace_callback(
+                $sigSlotPattern,
+                function ($m) use (&$sigMatchIdx, &$sigSlotCount, &$adminSigInjected, &$candidateSigInjected, $tplAdminSig, $tplCandidateSig, $renderSigSpan) {
+                    $idx = $sigMatchIdx++;
+                    if ($idx > 1) {
+                        return $m[0];
                     }
-                    if ($idx === 1 && $tplCandidateSig && ! $candidateSigInjected) {
-                        $sigSlotCount++;
-                        $candidateSigInjected = true;
-                        return $renderSigSpan($tplCandidateSig) . $m[1];
+                    $sigSlotCount++;
+                    $sigPath = $idx === 0 ? $tplAdminSig : $tplCandidateSig;
+                    if ($sigPath) {
+                        if ($idx === 0) $adminSigInjected = true;
+                        else $candidateSigInjected = true;
                     }
-                    return $m[0];
+                    return ($m[1] ?? '') . ($m[2] ?? '') . $renderSigSpan($sigPath) . $m[3];
                 },
                 $tplBodyHtml
             ) ?? $tplBodyHtml;
+
+            // Fallback if a signature line (_____) has no preceding blank <p> or double <br>
+            if (($tplAdminSig && ! $adminSigInjected) || ($tplCandidateSig && ! $candidateSigInjected)) {
+                $fallbackUnderlineIdx = 0;
+                $tplBodyHtml = preg_replace_callback(
+                    '/((?:<(?:strong|b|span|u|em)\b[^>]*>\s*)*_{5,})/iu',
+                    function ($m) use (&$fallbackUnderlineIdx, &$sigSlotCount, &$adminSigInjected, &$candidateSigInjected, $tplAdminSig, $tplCandidateSig, $renderSigSpan) {
+                        $idx = $fallbackUnderlineIdx++;
+                        if ($idx === 0 && ! $adminSigInjected) {
+                            $sigSlotCount++;
+                            if ($tplAdminSig) $adminSigInjected = true;
+                            return $renderSigSpan($tplAdminSig) . $m[1];
+                        }
+                        if ($idx === 1 && ! $candidateSigInjected) {
+                            $sigSlotCount++;
+                            if ($tplCandidateSig) $candidateSigInjected = true;
+                            return $renderSigSpan($tplCandidateSig) . $m[1];
+                        }
+                        return $m[0];
+                    },
+                    $tplBodyHtml
+                ) ?? $tplBodyHtml;
+            }
         }
 
         $showFallbackSigStrip = ($tplAdminSig && ! $adminSigInjected) || ($tplCandidateSig && ! $candidateSigInjected);
     @endphp
     <style>
         @page {
+            size: {{ $resolvedCssPageSize }};
             margin: {{ $effTop }}cm {{ $tplMarginRight }}cm {{ $effBottom }}cm {{ $tplMarginLeft }}cm;
         }
         body {
@@ -707,9 +743,16 @@
         .tpl-body td, .tpl-body th { border: 1px solid #cbd5e1; padding: 4pt 8pt; vertical-align: top; }
         .tpl-body td p, .tpl-body th p { margin: 0; }
         .tpl-body th { background-color: #f8fafc; font-weight: bold; }
-        .tpl-body table[data-sig-grid] { margin-top: 15pt; }
-        .tpl-body table[data-sig-grid] td, .tpl-body table[data-sig-grid] th { border: none !important; padding: 4pt 8pt !important; background: transparent !important; width: 50%; text-align: center !important; }
+        .tpl-body table[data-sig-grid] { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 15pt; page-break-inside: avoid; }
+        .tpl-body table[data-sig-grid] td, .tpl-body table[data-sig-grid] th { border: none !important; padding: 4pt 10pt !important; background: transparent !important; width: 50%; text-align: center !important; vertical-align: top; }
+        .tpl-body table[data-sig-grid] tr[data-sig-row="header"] td { vertical-align: top; padding-bottom: 4pt !important; }
+        .tpl-body table[data-sig-grid] tr[data-sig-row="space"] td { height: 115px; vertical-align: middle !important; text-align: center !important; padding: 2px 10pt !important; }
+        .tpl-body table[data-sig-grid] tr[data-sig-row="space"] td img { height: 105px; max-height: 115px; max-width: 280px; width: auto; display: block; margin: 0 auto; }
+        .tpl-body table[data-sig-grid] tr[data-sig-row="name"] td { vertical-align: top; padding-top: 4pt !important; }
+        .tpl-body table[data-sig-grid] tr[data-sig-row="name"] td p { width: 78%; margin: 0 auto !important; border-top: 1px solid #111827; padding-top: 5pt; text-align: center; }
         .tpl-body img { max-width: 100%; height: auto; }
+        .tpl-body a { color: #2563eb; text-decoration: underline; }
+        .tpl-body hr { border: 0; border-top: 1px solid #cbd5e1; margin: 9pt 0; }
         .tpl-body .page-break,
         .tpl-body [data-page-break] {
             page-break-before: always;

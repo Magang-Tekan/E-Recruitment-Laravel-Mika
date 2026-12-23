@@ -79,6 +79,7 @@ new class extends Component
         <!-- Settings Dropdown -->
         <div class="hidden sm:flex sm:items-center sm:ms-6 gap-2">
 
+            @if (!($isAdmin || $isRecruiter))
             <!-- Language Switcher Dropdown (Desktop) -->
             @php
                 $navAppLocale = app()->getLocale();
@@ -171,6 +172,7 @@ new class extends Component
                     </button>
                 </div>
             </div>
+            @endif
 
             <!-- Dark/Light Mode Toggle Button (Desktop) -->
             <button
@@ -223,6 +225,11 @@ new class extends Component
                     <path d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z" />
                 </svg>
             </button>
+
+            @if ($isAdmin || $isRecruiter)
+                <!-- Live Notifikasi Lamaran Baru (Admin/HR - Desktop) -->
+                <livewire:admin.notification-bell />
+            @endif
 
             <x-dropdown align="right" width="56">
                 <x-slot name="trigger">
@@ -298,7 +305,12 @@ new class extends Component
 
         <div class="-me-2 flex items-center sm:hidden gap-2">
 
+            @if (!($isAdmin || $isRecruiter))
             <!-- Language Switcher Dropdown (Mobile) -->
+            @php
+                $navAppLocale = app()->getLocale();
+                $navAppUrl = request()->fullUrl();
+            @endphp
             <div class="relative" x-data="{ langOpenMobile: false }" @click.outside="langOpenMobile = false" @keydown.escape.window="langOpenMobile = false">
                 <button type="button" 
                    @click="langOpenMobile = !langOpenMobile"
@@ -365,6 +377,7 @@ new class extends Component
                     </button>
                 </div>
             </div>
+            @endif
 
             <!-- Dark/Light Mode Toggle Button (Mobile) -->
             <button
@@ -415,6 +428,11 @@ new class extends Component
                     <path d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z" />
                 </svg>
             </button>
+
+            @if ($isAdmin || $isRecruiter)
+                <!-- Live Notifikasi Lamaran Baru (Admin/HR - Mobile) -->
+                <livewire:admin.notification-bell :compact="true" />
+            @endif
 
             <button @click="open = ! open" class="inline-flex items-center gap-1.5 p-1 rounded-full border border-slate-200/80 dark:border-[#1D2E54] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#14203A] focus:outline-none transition shrink-0" title="Toggle User Menu">
                 <div x-data="{{ json_encode(['photo' => $photoUrl, 'initial' => $userInitial]) }}"

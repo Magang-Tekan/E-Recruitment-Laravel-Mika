@@ -235,9 +235,7 @@
                             request()->routeIs('admin.test_evaluation*') ||
                             request()->routeIs('recruiter.test_evaluation*') ||
                             request()->routeIs('admin.interview_schedule*') ||
-                            request()->routeIs('recruiter.interview_schedule*') ||
-                            request()->routeIs('admin.offering_letter*') ||
-                            request()->routeIs('recruiter.offering_letter*')">
+                            request()->routeIs('recruiter.interview_schedule*')">
                             <x-slot:icon>
                                 <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -285,11 +283,21 @@
                                 class="block px-3 py-2 text-xs font-medium {{ request()->routeIs('admin.interview_schedule*') || request()->routeIs('recruiter.interview_schedule*') ? 'text-emerald-700 dark:text-[#93F514] font-semibold bg-emerald-50 dark:bg-[#93F514]/10' : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-700/60' }} rounded-lg transition-colors">
                                 Jadwal Wawancara
                             </a>
+                        </x-sidebar.nested-nav-link>
+
+                        <x-sidebar.nested-nav-link title="Offering Letter" tooltip="Menu offering letter & template dokumen" :active="request()->routeIs('admin.offering_letter*') ||
+                            request()->routeIs('recruiter.offering_letter*')">
+                            <x-slot:icon>
+                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                </svg>
+                            </x-slot:icon>
 
                             <a href="{{ $isAdmin ? route('admin.offering_letter') : route('recruiter.offering_letter') }}"
                                 title="Mengelola Offering Letter pelamar yang lolos wawancara"
                                 class="flex items-center justify-between px-3 py-2 text-xs font-medium {{ request()->routeIs('admin.offering_letter') || request()->routeIs('recruiter.offering_letter') ? 'text-emerald-700 dark:text-[#93F514] font-semibold bg-emerald-50 dark:bg-[#93F514]/10' : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-700/60' }} rounded-lg transition-colors">
-                                <span>Offering Letter</span>
+                                <span>Daftar Offering Letter</span>
                                 @php
                                     $pendingOfferingCount = \App\Models\OfferingLetter::where('status', 'sent')->count();
                                 @endphp

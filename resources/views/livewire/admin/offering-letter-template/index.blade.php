@@ -2,6 +2,34 @@
     $routePrefix = request()->routeIs('admin.*') ? 'admin.' : 'recruiter.';
 @endphp
 
+<div x-data="{
+    showDeleteModal: false,
+    isDeleting: false,
+    deleteTarget: { id: null, name: '', meta: '' },
+    openDeleteModal(payload) {
+        this.deleteTarget = {
+            id: payload.id,
+            name: payload.name || 'Template Offering Letter',
+            meta: payload.meta || ''
+        };
+        this.isDeleting = false;
+        this.showDeleteModal = true;
+    },
+    closeDeleteModal() {
+        if (this.isDeleting) return;
+        this.showDeleteModal = false;
+    },
+    async confirmDeleteModal() {
+        if (this.isDeleting || !this.deleteTarget.id) return;
+        this.isDeleting = true;
+        try {
+            await this.$wire.delete(this.deleteTarget.id);
+            this.showDeleteModal = false;
+        } finally {
+            this.isDeleting = false;
+        }
+    }
+}">
 <div class="p-4 sm:p-6 max-w-7xl mx-auto space-y-5">
     {{-- Page Title --}}
     <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
@@ -205,7 +233,7 @@
                                         </svg>
                                     </button>
                                     <x-admin.action-icon type="edit" :href="route($routePrefix . 'offering_letter_template.edit', $template->id)" title="Edit Template" class="w-8 h-8 border border-indigo-200/70 dark:border-indigo-800/60" />
-                                    <x-admin.action-icon type="delete" wire:click="delete({{ $template->id }})" wire:confirm="Yakin ingin menghapus template '{{ $template->name }}'?" title="Hapus Template" class="w-8 h-8 border border-rose-200/70 dark:border-rose-800/60" />
+                                    <x-admin.action-icon type="delete" @click="openDeleteModal({{ \Illuminate\Support\Js::from(['id' => $template->id, 'name' => $template->name, 'meta' => ($template->employee_type ?: 'Semua Tipe') . ' • ' . $paperLabel]) }})" title="Hapus Template" class="w-8 h-8 border border-rose-200/70 dark:border-rose-800/60" />
                                 </div>
                             </td>
                         </tr>
@@ -268,7 +296,7 @@
                                 </svg>
                             </button>
                             <x-admin.action-icon type="edit" :href="route($routePrefix . 'offering_letter_template.edit', $template->id)" title="Edit Template" class="w-8 h-8 border border-indigo-200/70 dark:border-indigo-800/60" />
-                            <x-admin.action-icon type="delete" wire:click="delete({{ $template->id }})" wire:confirm="Yakin ingin menghapus template '{{ $template->name }}'?" title="Hapus Template" class="w-8 h-8 border border-rose-200/70 dark:border-rose-800/60" />
+                            <x-admin.action-icon type="delete" @click="openDeleteModal({{ \Illuminate\Support\Js::from(['id' => $template->id, 'name' => $template->name, 'meta' => ($template->employee_type ?: 'Semua Tipe') . ' • ' . $paperLabel]) }})" title="Hapus Template" class="w-8 h-8 border border-rose-200/70 dark:border-rose-800/60" />
                         </div>
                     </div>
                 </div>
@@ -282,5 +310,61 @@
                 {{ $templates->links() }}
             </div>
         @endif
+    </div>
+</div>
+
+    <!-- Delete Confirmation Modal (Matching Admin Pages Design, Instant Alpine) -->
+    <div x-show="showDeleteModal"
+         style="display: none;"
+         @click.self="closeDeleteModal()"
+         @keydown.escape.window="if (showDeleteModal) closeDeleteModal()"
+         class="fixed inset-0 !mt-0 z-[100] flex items-center justify-center bg-gray-900/60 dark:bg-black/70 backdrop-blur-sm p-4"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="modal-title-delete-template">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl text-left overflow-hidden shadow-xl max-w-sm w-full border border-gray-200 dark:border-slate-800">
+            <div class="p-6 text-center">
+                <div class="w-12 h-12 rounded-2xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 mx-auto flex items-center justify-center mb-4">
+                    <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                    </svg>
+                </div>
+
+                <h3 class="text-base font-bold text-gray-900 dark:text-white" id="modal-title-delete-template">
+                    Hapus Template?
+                </h3>
+
+                <p class="text-xs text-gray-500 dark:text-gray-400 mt-2">
+                    Apakah Anda yakin ingin menghapus template ini? Tindakan ini tidak dapat dibatalkan.
+                </p>
+
+                <div class="p-3 my-3 rounded-xl bg-gray-50 dark:bg-slate-800/70 border border-gray-200/60 dark:border-slate-700 text-xs flex items-center gap-3 text-left">
+                    <div class="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/70 dark:border-emerald-800/50 text-emerald-600 dark:text-[#93F514] flex items-center justify-center shrink-0">
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                    </div>
+                    <div class="min-w-0">
+                        <span class="font-bold text-gray-900 dark:text-white block truncate text-xs" x-text="deleteTarget.name"></span>
+                        <span class="text-[10px] text-gray-400 block truncate" x-text="deleteTarget.meta"></span>
+                    </div>
+                </div>
+
+                <div class="mt-6 flex items-center justify-center gap-3">
+                    <button type="button" @click="closeDeleteModal()" :disabled="isDeleting"
+                        class="px-4 py-2 text-xs font-semibold text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer disabled:opacity-60">
+                        Batal
+                    </button>
+                    <button type="button" @click="confirmDeleteModal()" :disabled="isDeleting"
+                        class="px-5 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl shadow-md shadow-rose-500/20 transition flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer">
+                        <svg x-show="isDeleting" class="animate-spin w-3.5 h-3.5" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        <span x-text="isDeleting ? 'Menghapus...' : 'Ya, Hapus Template'">Ya, Hapus Template</span>
+                    </button>
+                </div>
+            </div>
+        </div>
     </div>
 </div>

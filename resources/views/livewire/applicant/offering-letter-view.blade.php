@@ -151,48 +151,82 @@
             $viewSigIdx = 0;
             $viewAdminInjected = false;
             $viewCandInjected = false;
-            $renderViewSigSpan = fn (string $sigUrl): string =>
-                '<span style="display: block; height: 50px; margin: 3px 0 2px 0;"><img src="' . e($sigUrl) . '" alt="Tanda Tangan" style="max-height: 48px; width: auto; display: inline-block;"></span>';
-            $wsNbsp = '(?:\s|&nbsp;|\x{00A0})*';
-            $blankP = '<p\b[^>]*>(?:\s|<br\s*\/?>|&nbsp;|\x{00A0}|<\/?(?:span|strong|b|em|u)\b[^>]*>)*<\/p>' . $wsNbsp;
-            $viewSigPattern = '/(?:'
-                . '(?:<br\s*\/?>' . $wsNbsp . ')*(<\/p>\s*)(?:' . $blankP . ')+(<p\b[^>]*>)(?:\s|<br\s*\/?>|&nbsp;|\x{00A0})*'
-                . '|'
-                . '(?:<br\s*\/?>' . $wsNbsp . '){2,}'
-                . ')((?:<(?:strong|b|span|u|em)\b[^>]*>' . $wsNbsp . ')*_{5,})/iu';
-            $viewRenderedHtml = preg_replace_callback(
-                $viewSigPattern,
-                function ($m) use (&$viewSigIdx, &$viewAdminInjected, &$viewCandInjected, $viewAdminSigUrl, $viewCandidateSigUrl, $renderViewSigSpan) {
-                    $isAdminSlot = $viewSigIdx === 0;
-                    $sigUrl = $isAdminSlot ? $viewAdminSigUrl : ($viewSigIdx === 1 ? $viewCandidateSigUrl : null);
-                    $viewSigIdx++;
-                    if ($sigUrl) {
-                        if ($isAdminSlot) $viewAdminInjected = true;
-                        else $viewCandInjected = true;
-                        return ($m[1] ?? '') . ($m[2] ?? '') . $renderViewSigSpan($sigUrl) . $m[3];
-                    }
-                    return $m[0];
-                },
-                $viewRenderedHtml
-            ) ?? $viewRenderedHtml;
-            if (($viewAdminSigUrl && ! $viewAdminInjected) || ($viewCandidateSigUrl && ! $viewCandInjected)) {
-                $viewFallbackIdx = 0;
+            $viewHandledStructuredGrid = false;
+            $renderViewSigSpan = fn (?string $sigUrl): string => $sigUrl
+                ? '<span class="ol-sig-box" style="display: block; position: relative; height: 90px; padding: 4px 0; box-sizing: border-box; text-align: center; overflow: visible;"><img src="' . e($sigUrl) . '" alt="Tanda Tangan" style="position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(1.3); transform-origin: center; height: 105px; max-height: 115px; max-width: 280px; width: auto; object-fit: contain; display: block; mix-blend-mode: multiply; pointer-events: none;"></span>'
+                : '<span class="ol-sig-box" style="display: block; height: 90px; padding: 4px 0; box-sizing: border-box;">&nbsp;</span>';
+
+            if (preg_match('/<tr\b[^>]*data-sig-row="space"[^>]*>/i', $viewRenderedHtml)) {
+                $viewHandledStructuredGrid = true;
                 $viewRenderedHtml = preg_replace_callback(
-                    '/((?:<(?:strong|b|span|u|em)\b[^>]*>\s*)*_{5,})/iu',
-                    function ($m) use (&$viewFallbackIdx, &$viewAdminInjected, &$viewCandInjected, $viewAdminSigUrl, $viewCandidateSigUrl, $renderViewSigSpan) {
-                        $idx = $viewFallbackIdx++;
-                        if ($idx === 0 && $viewAdminSigUrl && ! $viewAdminInjected) {
-                            $viewAdminInjected = true;
-                            return $renderViewSigSpan($viewAdminSigUrl) . $m[1];
+                    '/(<tr\b[^>]*data-sig-row="space"[^>]*>)(.*?)(<\/tr>)/is',
+                    function ($rowMatch) use (&$viewAdminInjected, &$viewCandInjected, $viewAdminSigUrl, $viewCandidateSigUrl) {
+                        $cellIdx = 0;
+                        $cellsHtml = preg_replace_callback(
+                            '/(<td\b[^>]*>)(.*?)(<\/td>)/is',
+                            function ($cellMatch) use (&$cellIdx, &$viewAdminInjected, &$viewCandInjected, $viewAdminSigUrl, $viewCandidateSigUrl) {
+                                $idx = $cellIdx++;
+                                $sigUrl = $idx === 0 ? $viewAdminSigUrl : ($idx === 1 ? $viewCandidateSigUrl : null);
+                                if ($sigUrl) {
+                                    if ($idx === 0) $viewAdminInjected = true;
+                                    else $viewCandInjected = true;
+                                    $img = '<img src="' . e($sigUrl) . '" alt="Tanda Tangan" style="height: 105px; max-height: 115px; max-width: 280px; width: auto; object-fit: contain; display: block; margin: -8px auto; transform: scale(1.3); transform-origin: center; mix-blend-mode: multiply; pointer-events: none;">';
+                                    return $cellMatch[1] . $img . $cellMatch[3];
+                                }
+                                return $cellMatch[1] . '<p style="text-align: center;">&nbsp;</p>' . $cellMatch[3];
+                            },
+                            $rowMatch[2]
+                        ) ?? $rowMatch[2];
+                        return $rowMatch[1] . $cellsHtml . $rowMatch[3];
+                    },
+                    $viewRenderedHtml,
+                    1
+                ) ?? $viewRenderedHtml;
+            }
+
+            if (! $viewHandledStructuredGrid) {
+                $wsNbsp = '(?:\s|&nbsp;|\x{00A0})*';
+                $blankP = '<p\b[^>]*>(?:\s|<br\s*\/?>|&nbsp;|\x{00A0}|<\/?(?:span|strong|b|em|u)\b[^>]*>)*<\/p>' . $wsNbsp;
+                $viewSigPattern = '/(?:'
+                    . '(?:<br\s*\/?>' . $wsNbsp . ')*(<\/p>\s*)(?:' . $blankP . ')+(<p\b[^>]*>)(?:\s|<br\s*\/?>|&nbsp;|\x{00A0})*'
+                    . '|'
+                    . '(?:<br\s*\/?>' . $wsNbsp . '){2,}'
+                    . ')((?:<(?:strong|b|span|u|em)\b[^>]*>' . $wsNbsp . ')*_{5,})/iu';
+                $viewRenderedHtml = preg_replace_callback(
+                    $viewSigPattern,
+                    function ($m) use (&$viewSigIdx, &$viewAdminInjected, &$viewCandInjected, $viewAdminSigUrl, $viewCandidateSigUrl, $renderViewSigSpan) {
+                        $idx = $viewSigIdx++;
+                        if ($idx > 1) {
+                            return $m[0];
                         }
-                        if ($idx === 1 && $viewCandidateSigUrl && ! $viewCandInjected) {
-                            $viewCandInjected = true;
-                            return $renderViewSigSpan($viewCandidateSigUrl) . $m[1];
+                        $sigUrl = $idx === 0 ? $viewAdminSigUrl : $viewCandidateSigUrl;
+                        if ($sigUrl) {
+                            if ($idx === 0) $viewAdminInjected = true;
+                            else $viewCandInjected = true;
                         }
-                        return $m[0];
+                        return ($m[1] ?? '') . ($m[2] ?? '') . $renderViewSigSpan($sigUrl) . $m[3];
                     },
                     $viewRenderedHtml
                 ) ?? $viewRenderedHtml;
+                if (($viewAdminSigUrl && ! $viewAdminInjected) || ($viewCandidateSigUrl && ! $viewCandInjected)) {
+                    $viewFallbackIdx = 0;
+                    $viewRenderedHtml = preg_replace_callback(
+                        '/((?:<(?:strong|b|span|u|em)\b[^>]*>\s*)*_{5,})/iu',
+                        function ($m) use (&$viewFallbackIdx, &$viewAdminInjected, &$viewCandInjected, $viewAdminSigUrl, $viewCandidateSigUrl, $renderViewSigSpan) {
+                            $idx = $viewFallbackIdx++;
+                            if ($idx === 0 && ! $viewAdminInjected) {
+                                if ($viewAdminSigUrl) $viewAdminInjected = true;
+                                return $renderViewSigSpan($viewAdminSigUrl) . $m[1];
+                            }
+                            if ($idx === 1 && ! $viewCandInjected) {
+                                if ($viewCandidateSigUrl) $viewCandInjected = true;
+                                return $renderViewSigSpan($viewCandidateSigUrl) . $m[1];
+                            }
+                            return $m[0];
+                        },
+                        $viewRenderedHtml
+                    ) ?? $viewRenderedHtml;
+                }
             }
         @endphp
 
@@ -287,18 +321,18 @@
                 }
 
                 const stageRect = stage.getBoundingClientRect();
-                let cumPush = 0;
+                const pageBreakOffset = bottomPx + gapPx + topPx;
                 let pendingBreakPage = null;
                 let maxPage = 1;
                 let prevBottom = null;
 
                 for (const el of children) {
                     const rect = el.getBoundingClientRect();
-                    let top = (rect.top - stageRect.top) / scale + cumPush;
-                    const elH = rect.height / scale;
+                    let top = (rect.top - stageRect.top) / scale;
+                    const elH = Math.max(rect.height / scale, 1);
 
                     if (el.hasAttribute('data-page-break')) {
-                        const pg = Math.max(1, Math.floor(top / stridePx) + 1);
+                        const pg = Math.max(1, Math.floor(Math.max(0, top) / stridePx) + 1);
                         const pageStart = (pg - 1) * stridePx + topPx;
                         if (top > pageStart + 4) {
                             pendingBreakPage = pg + 1;
@@ -311,30 +345,31 @@
                     let targetTop = null;
                     if (pendingBreakPage !== null) {
                         const bt = (pendingBreakPage - 1) * stridePx + topPx;
-                        if (bt > top) targetTop = bt;
+                        if (bt > top + 0.5) targetTop = bt;
                         pendingBreakPage = null;
                     }
 
                     const effectiveTop = targetTop !== null ? targetTop : top;
-                    const pg = Math.max(1, Math.floor(effectiveTop / stridePx) + 1);
+                    const pg = Math.max(1, Math.floor(Math.max(0, effectiveTop) / stridePx) + 1);
                     const pageStart = (pg - 1) * stridePx + topPx;
-                    const pageBottom = (pg - 1) * stridePx + pageHPx - bottomPx;
+                    const pageBottom = pageStart + usablePx;
 
-                    if (effectiveTop + elH > pageBottom + 1 && elH <= usablePx && effectiveTop > pageStart + 2) {
-                        targetTop = pg * stridePx + topPx;
+                    if (effectiveTop < pageStart - 0.5) {
+                        targetTop = pageStart;
+                    } else if (effectiveTop + elH > pageBottom + 0.5 && (elH <= usablePx || effectiveTop > pageStart + 2)) {
+                        targetTop = pageBottom + pageBreakOffset;
                     }
 
                     if (targetTop !== null && targetTop > top + 0.5) {
-                        const push = targetTop - top;
-                        const exactMt = prevBottom !== null ? (targetTop - prevBottom) : push;
+                        const exactMt = prevBottom !== null ? (targetTop - prevBottom) : (targetTop - top);
                         el.style.setProperty('margin-top', Math.max(0, exactMt).toFixed(1) + 'px', 'important');
                         el.dataset.pgPushed = '1';
-                        cumPush += push;
-                        top = targetTop;
+                        const updatedRect = el.getBoundingClientRect();
+                        top = (updatedRect.top - stageRect.top) / scale;
                     }
 
                     prevBottom = top + elH;
-                    maxPage = Math.max(maxPage, Math.floor(Math.max(0, prevBottom - 2) / stridePx) + 1);
+                    maxPage = Math.max(maxPage, Math.floor(Math.max(0, prevBottom - 1) / stridePx) + 1);
                 }
 
                 if (pendingBreakPage !== null) maxPage = Math.max(maxPage, pendingBreakPage);
@@ -440,9 +475,17 @@
             .ol-applicant-doc .ol-doc-body td, .ol-applicant-doc .ol-doc-body th { border: 1px solid #cbd5e1; padding: 5px 10px; vertical-align: top; }
             .ol-applicant-doc .ol-doc-body td p, .ol-applicant-doc .ol-doc-body th p { margin: 0; }
             .ol-applicant-doc .ol-doc-body th { background-color: #f8fafc; font-weight: 600; }
-            .ol-applicant-doc .ol-doc-body table[data-sig-grid] { margin-top: 1.25rem; }
-            .ol-applicant-doc .ol-doc-body table[data-sig-grid] td, .ol-applicant-doc .ol-doc-body table[data-sig-grid] th { border: none !important; padding: 4px 8px !important; background: transparent !important; width: 50%; text-align: center !important; }
+            .ol-applicant-doc .ol-doc-body table[data-sig-grid] { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 1.25rem; }
+            .ol-applicant-doc .ol-doc-body table[data-sig-grid] td, .ol-applicant-doc .ol-doc-body table[data-sig-grid] th { border: none !important; padding: 4px 12px !important; background: transparent !important; width: 50%; text-align: center !important; vertical-align: top; }
+            .ol-applicant-doc .ol-doc-body table[data-sig-grid] tr[data-sig-row="header"] td { vertical-align: top; padding-bottom: 4px !important; }
+            .ol-applicant-doc .ol-doc-body table[data-sig-grid] tr[data-sig-row="space"] td { height: 90px; vertical-align: middle !important; text-align: center !important; padding: 4px 12px !important; overflow: visible; }
+            .ol-applicant-doc .ol-doc-body table[data-sig-grid] tr[data-sig-row="space"] td img { height: 105px; max-height: 115px; max-width: 280px; width: auto; object-fit: contain; display: block; margin: -8px auto; transform: scale(1.3); transform-origin: center; mix-blend-mode: multiply; }
+            .ol-applicant-doc .ol-doc-body table[data-sig-grid] tr[data-sig-row="name"] td { vertical-align: top; padding-top: 4px !important; }
+            .ol-applicant-doc .ol-doc-body table[data-sig-grid] tr[data-sig-row="name"] td p { width: 78%; margin: 0 auto !important; border-top: 1px solid #111827; padding-top: 6px; text-align: center; }
             .ol-applicant-doc .ol-doc-body img { max-width: 100%; height: auto; }
+            .ol-applicant-doc .ol-doc-body a { color: #2563eb; text-decoration: underline; cursor: pointer; }
+            .ol-applicant-doc .ol-doc-body a:hover { color: #1d4ed8; }
+            .ol-applicant-doc .ol-doc-body hr { border: 0; border-top: 1px solid #cbd5e1; margin: 0.75rem 0; }
             .ol-applicant-doc .ol-doc-body .page-break,
             .ol-applicant-doc .ol-doc-body [data-page-break] {
                 height: 0;
@@ -528,7 +571,7 @@
                     <p class="text-sm font-bold text-slate-900 dark:text-white mt-0.5">{{ $offeringLetter->creator?->name ?? 'Tim HR' }}</p>
                     <p class="text-[11px] text-slate-500 dark:text-[#93A5C9]">HRD / Manajemen &bull; {{ $offeringLetter->jobApplication?->job?->company?->name ?? config('app.name') }}</p>
                 </div>
-                <img src="{{ asset('storage/' . ltrim($offeringLetter->admin_signature_path, '/')) }}" alt="Tanda Tangan Perusahaan" class="h-16 bg-white rounded-xl border border-slate-200 p-1.5 self-start sm:self-center">
+                <img src="{{ asset('storage/' . ltrim($offeringLetter->admin_signature_path, '/')) }}" alt="Tanda Tangan Perusahaan" class="h-24 bg-white rounded-xl border border-slate-200 p-2 self-start sm:self-center">
             </div>
         @endif
     </div>
@@ -540,11 +583,17 @@
         <div class="bg-white dark:bg-[#0D1527] rounded-2xl border border-slate-200/80 dark:border-[#1D2E54] shadow-sm overflow-hidden">
             <div class="p-5 sm:p-6 space-y-6">
                 <!-- Bagian 2: Konfirmasi Persetujuan -->
-                <div class="space-y-3.5">
-                    @php
-                        $totalChecklist = count($offeringLetter->checklist_items ?? []);
-                        $checkedCount = collect($agreedItems)->filter()->count();
-                    @endphp
+                @php
+                    $totalChecklist = count($offeringLetter->checklist_items ?? []);
+                @endphp
+                <div class="space-y-3.5"
+                     x-data="{
+                        agreed: $wire.entangle('agreedItems'),
+                        total: {{ $totalChecklist }},
+                        get checkedCount() {
+                            return Object.values(this.agreed || {}).filter(Boolean).length;
+                        }
+                     }">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#1D2E54]">
                         <div class="flex items-start gap-3">
                             <span class="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-[#14203A] border border-emerald-200 dark:border-[#1D2E54] text-emerald-700 dark:text-[#93F514] text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">2</span>
@@ -553,17 +602,19 @@
                                 <p class="text-xs text-slate-500 dark:text-[#93A5C9] mt-0.5">Baca dan centang seluruh poin persetujuan di bawah ini sebelum menandatangani.</p>
                             </div>
                         </div>
-                        <span class="self-start sm:self-auto px-2.5 py-1 rounded-lg text-[11px] font-bold border {{ $checkedCount === $totalChecklist && $totalChecklist > 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-[#93F514] dark:border-emerald-800/60' : 'bg-slate-50 text-slate-600 border-slate-200 dark:bg-[#14203A] dark:text-[#93A5C9] dark:border-[#1D2E54]' }}">
-                            {{ $checkedCount }} / {{ $totalChecklist }} disetujui
+                        <span class="self-start sm:self-auto px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors duration-75"
+                              :class="checkedCount === total && total > 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-[#93F514] dark:border-emerald-800/60' : 'bg-slate-50 text-slate-600 border-slate-200 dark:bg-[#14203A] dark:text-[#93A5C9] dark:border-[#1D2E54]'"
+                              x-text="checkedCount + ' / ' + total + ' disetujui'">
+                            0 / {{ $totalChecklist }} disetujui
                         </span>
                     </div>
 
                     <div class="space-y-2.5">
                         @foreach ($offeringLetter->checklist_items ?? [] as $idx => $item)
-                            @php $isItemChecked = ! empty($agreedItems[$idx]); @endphp
                             <label wire:key="ol-chk-{{ $idx }}"
-                                   class="flex items-center gap-3 p-3.5 rounded-xl border cursor-pointer transition {{ $isItemChecked ? 'border-emerald-300 dark:border-emerald-700/70 bg-emerald-50/50 dark:bg-emerald-950/20' : 'border-slate-200 dark:border-[#1D2E54] bg-slate-50/60 dark:bg-[#14203A]/40 hover:bg-slate-100/70 dark:hover:bg-[#14203A]' }}">
-                                <input type="checkbox" wire:model.live="agreedItems.{{ $idx }}"
+                                   class="flex items-center gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors duration-75"
+                                   :class="agreed[{{ $idx }}] ? 'border-emerald-300 dark:border-emerald-700/70 bg-emerald-50/50 dark:bg-emerald-950/20' : 'border-slate-200 dark:border-[#1D2E54] bg-slate-50/60 dark:bg-[#14203A]/40 hover:bg-slate-100/70 dark:hover:bg-[#14203A]'">
+                                <input type="checkbox" x-model="agreed[{{ $idx }}]"
                                        class="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0">
                                 <span class="text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 leading-snug">{{ $item['question'] ?? '' }}</span>
                             </label>
@@ -648,7 +699,7 @@
                             <div class="relative border-2 border-dashed border-slate-300 dark:border-slate-600 rounded-2xl bg-white overflow-hidden">
                                 <canvas x-ref="canvas"
                                         style="cursor: url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M3 21l3.75-.75L20.5 6.5a2.12 2.12 0 0 0-3-3L3.75 17.25L3 21z' fill='%230f172a' stroke='%23ffffff' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E&quot;) 3 21, default;"
-                                        class="w-full h-44 sm:h-48 touch-none block"></canvas>
+                                        class="w-full h-52 sm:h-60 touch-none block"></canvas>
                                 <div class="pointer-events-none absolute bottom-2.5 left-3.5 text-[10px] font-medium text-slate-400">
                                     Goreskan tanda tangan Anda di area ini
                                 </div>
@@ -742,7 +793,7 @@
                 </div>
             </div>
             @if ($offeringLetter->signature_path)
-                <div class="h-24 bg-white rounded-xl border border-emerald-200 overflow-hidden inline-flex items-center justify-center px-3">
+                <div class="h-32 bg-white rounded-xl border border-emerald-200 overflow-hidden inline-flex items-center justify-center px-4 py-2">
                     <img src="{{ asset('storage/' . $offeringLetter->signature_path) }}" alt="Tanda Tangan Anda" class="h-full w-auto object-contain scale-125">
                 </div>
             @endif

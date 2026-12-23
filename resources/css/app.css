@@ -228,19 +228,77 @@ input[type="week"]::-webkit-calendar-picker-indicator:hover {
     font-weight: 600;
 }
 .ProseMirror table[data-sig-grid] {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
     margin-top: 1.25rem;
 }
 .ProseMirror table[data-sig-grid] td,
 .ProseMirror table[data-sig-grid] th {
     border: none !important;
-    padding: 4px 8px !important;
+    padding: 4px 12px !important;
     background: transparent !important;
     width: 50%;
     text-align: center !important;
+    vertical-align: top;
+}
+.ProseMirror table[data-sig-grid] tr[data-sig-row="header"] td {
+    vertical-align: top;
+    padding-bottom: 4px !important;
+}
+.ProseMirror table[data-sig-grid] tr[data-sig-row="space"] td {
+    height: 90px;
+    vertical-align: middle !important;
+    text-align: center !important;
+    padding: 4px 12px !important;
+    overflow: visible;
+}
+.ProseMirror table[data-sig-grid] tr[data-sig-row="space"] td img {
+    height: 105px;
+    max-height: 115px;
+    max-width: 280px;
+    width: auto;
+    object-fit: contain;
+    display: block;
+    margin: -8px auto;
+    transform: scale(1.3);
+    transform-origin: center;
+    mix-blend-mode: multiply;
+}
+.ProseMirror table[data-sig-grid] tr[data-sig-row="name"] td {
+    vertical-align: top;
+    padding-top: 4px !important;
+}
+.ProseMirror table[data-sig-grid] tr[data-sig-row="name"] td p {
+    width: 78%;
+    margin: 0 auto !important;
+    border-top: 1px solid #111827;
+    padding-top: 6px;
+    text-align: center;
 }
 .ProseMirror img {
     max-width: 100%;
     height: auto;
+}
+.ProseMirror a {
+    color: #2563eb !important;
+    text-decoration: underline !important;
+    cursor: pointer;
+}
+.ProseMirror a:hover {
+    color: #1d4ed8 !important;
+}
+.paint-format-cursor,
+.paint-format-cursor * {
+    cursor: copy !important;
+}
+.ProseMirror .ol-page-spacer {
+    display: block;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    pointer-events: none;
+    user-select: none;
 }
 .ProseMirror .page-break,
 .ProseMirror [data-page-break] {

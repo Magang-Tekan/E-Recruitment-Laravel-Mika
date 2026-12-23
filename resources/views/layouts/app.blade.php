@@ -834,7 +834,7 @@
 
             <!-- Top Navbar / Header -->
             <header
-                class="sticky top-0 z-30 bg-white dark:bg-[#0D1527] dark:border-[#1D2E54] shadow-xs border-b border-gray-200">
+                class="sticky top-0 z-40 bg-white dark:bg-[#0D1527] dark:border-[#1D2E54] shadow-xs border-b border-gray-200">
                 <div class="flex items-center justify-between h-16 px-4 sm:px-6 lg:px-8">
                     <!-- Mobile Hamburger Button (Visible when sidebar present, disembunyikan di halaman ujian) -->
                     @if ($hasSidebar && !$isExamPage)

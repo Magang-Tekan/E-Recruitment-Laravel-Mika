@@ -3,6 +3,36 @@
     detailModalOpen: false,
     showSendModal: false,
     showDeleteModal: false,
+    pdfMenu: {
+        open: false,
+        url: '',
+        download: false,
+        top: 0,
+        left: 0
+    },
+    openPdfMenu(event, url, download = false) {
+        const rect = event.currentTarget.getBoundingClientRect();
+        const menuW = 196;
+        const menuH = 148;
+        const left = Math.max(12, Math.min(rect.right - menuW, window.innerWidth - menuW - 12));
+        const spaceBelow = window.innerHeight - rect.bottom;
+        const top = spaceBelow < menuH + 12
+            ? Math.max(12, rect.top - menuH - 6)
+            : rect.bottom + 6;
+        if (this.pdfMenu.open && this.pdfMenu.url === url && this.pdfMenu.download === download) {
+            this.pdfMenu.open = false;
+            return;
+        }
+        this.pdfMenu = { open: true, url, download, top, left };
+    },
+    closePdfMenu() {
+        this.pdfMenu.open = false;
+    },
+    pdfPaperUrl(paper) {
+        if (!this.pdfMenu.url) return '#';
+        const sep = this.pdfMenu.url.includes('?') ? '&' : '?';
+        return this.pdfMenu.url + sep + (this.pdfMenu.download ? 'download=1&' : '') + 'paper=' + paper;
+    },
     isSaving: false,
     isSending: false,
     isDeleting: false,
@@ -646,10 +676,15 @@
                                         </button>
                                     @endif
                                     @if ($item->status === 'accepted')
-                                        <a href="{{ route('offering_letter.download', $item->id) }}" target="_blank" title="Preview PDF (dapat diunduh)"
-                                            class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-[#93F514] dark:hover:bg-[#82dc12] dark:text-black text-[11px] font-bold transition">
-                                            PDF
-                                        </a>
+                                        <button type="button"
+                                            @click.stop="openPdfMenu($event, '{{ route('offering_letter.download', $item->id) }}', false)"
+                                            title="Pilih ukuran kertas PDF (A4, F4, Letter)"
+                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-[#93F514] dark:hover:bg-[#82dc12] dark:text-black text-[11px] font-bold transition cursor-pointer">
+                                            <span>PDF</span>
+                                            <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
+                                            </svg>
+                                        </button>
                                     @endif
                                     @if ($item->status !== 'accepted')
                                         <x-admin.action-icon type="edit" @click="openEditInstant({{ \Illuminate\Support\Js::from($editPayload) }})" title="Edit Offering" />
@@ -742,7 +777,14 @@
                             <button type="button" @click='openSendModal(@json($mobileSendPayload))' class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition cursor-pointer">Kirim</button>
                         @endif
                         @if ($item->status === 'accepted')
-                            <a href="{{ route('offering_letter.download', $item->id) }}" target="_blank" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold">PDF</a>
+                            <button type="button"
+                                @click.stop="openPdfMenu($event, '{{ route('offering_letter.download', $item->id) }}', false)"
+                                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold cursor-pointer">
+                                <span>PDF</span>
+                                <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </button>
                         @endif
                         @if ($item->status !== 'accepted')
                             @php
@@ -1241,8 +1283,22 @@
 
             <!-- Fixed Modal Footer -->
             <div class="shrink-0 flex flex-wrap justify-end gap-2 px-6 py-4 border-t border-gray-200 dark:border-slate-800 bg-gray-50/70 dark:bg-slate-900">
-                <a x-show="detail.status === 'accepted'" :href="detail.pdf_url" target="_blank" class="px-4 py-2 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-[#93F514] dark:hover:bg-[#82dc12] dark:text-black transition">Preview PDF</a>
-                <a x-show="detail.status === 'accepted'" :href="detail.pdf_url + '?download=1'" class="px-4 py-2 text-xs font-semibold rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-[#93F514] hover:bg-emerald-100 transition">Unduh PDF</a>
+                <button type="button" x-show="detail.status === 'accepted'"
+                    @click.stop="openPdfMenu($event, detail.pdf_url, false)"
+                    class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-[#93F514] dark:hover:bg-[#82dc12] dark:text-black transition cursor-pointer">
+                    <span>Preview PDF</span>
+                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
+                    </svg>
+                </button>
+                <button type="button" x-show="detail.status === 'accepted'"
+                    @click.stop="openPdfMenu($event, detail.pdf_url, true)"
+                    class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-[#93F514] hover:bg-emerald-100 transition cursor-pointer">
+                    <span>Unduh PDF</span>
+                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
+                    </svg>
+                </button>
                 <button type="button" @click="closeDetailModal()" class="px-4 py-2 text-xs font-semibold rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-700 cursor-pointer">Tutup</button>
             </div>
         </div>
@@ -1363,5 +1419,34 @@
                 </div>
             </div>
         </div>
+    </div>
+
+    <!-- Floating PDF Paper Size Dropdown (A4, F4, Letter) -->
+    <div x-show="pdfMenu.open"
+         style="display: none;"
+         @click.outside="closePdfMenu()"
+         @keydown.escape.window="closePdfMenu()"
+         @scroll.window="closePdfMenu()"
+         :style="'top: ' + pdfMenu.top + 'px; left: ' + pdfMenu.left + 'px;'"
+         class="fixed z-[120] w-52 rounded-xl bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 shadow-xl py-1.5 text-left">
+        <div class="px-3 py-1.5 border-b border-gray-100 dark:border-slate-800">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500"
+               x-text="pdfMenu.download ? 'Unduh PDF — Pilih Kertas' : 'Preview PDF — Pilih Kertas'"></p>
+        </div>
+        <a :href="pdfPaperUrl('a4')" :target="pdfMenu.download ? null : '_blank'" @click="closePdfMenu()"
+           class="flex items-center justify-between px-3 py-2 text-xs font-semibold text-gray-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:text-emerald-700 dark:hover:text-[#93F514] transition">
+            <span>A4</span>
+            <span class="text-[10px] font-normal text-gray-400 dark:text-slate-500">210 × 297 mm</span>
+        </a>
+        <a :href="pdfPaperUrl('f4')" :target="pdfMenu.download ? null : '_blank'" @click="closePdfMenu()"
+           class="flex items-center justify-between px-3 py-2 text-xs font-semibold text-gray-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:text-emerald-700 dark:hover:text-[#93F514] transition">
+            <span>F4 / Folio</span>
+            <span class="text-[10px] font-normal text-gray-400 dark:text-slate-500">215 × 330 mm</span>
+        </a>
+        <a :href="pdfPaperUrl('letter')" :target="pdfMenu.download ? null : '_blank'" @click="closePdfMenu()"
+           class="flex items-center justify-between px-3 py-2 text-xs font-semibold text-gray-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:text-emerald-700 dark:hover:text-[#93F514] transition">
+            <span>Letter</span>
+            <span class="text-[10px] font-normal text-gray-400 dark:text-slate-500">216 × 279 mm</span>
+        </a>
     </div>
 </div>

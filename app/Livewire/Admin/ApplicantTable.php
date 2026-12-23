@@ -44,6 +44,10 @@ class ApplicantTable extends Component
         if (!empty($status)) {
             $this->statusFilter = $status;
         }
+        $search = request()->query('search');
+        if (!empty($search)) {
+            $this->search = $search;
+        }
     }
 
     public function updatingSearch()

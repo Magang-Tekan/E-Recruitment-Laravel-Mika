@@ -147,6 +147,28 @@ class JobApplicationController extends Controller
 
             \Illuminate\Support\Facades\DB::commit();
 
+            // Kirim database notification ke Admin/HR & Recruiter secara persisten
+            try {
+                $notifyRecipients = \App\Models\User::where(function ($q) {
+                    $q->whereIn('role_id', [1, 2])
+                        ->orWhere('is_recruiter', true)
+                        ->orWhereHas('role', function ($rq) {
+                            $rq->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(name)'), ['admin', 'superadmin', 'hr', 'recruiter']);
+                        });
+                })->get();
+
+                if ($notifyRecipients->isNotEmpty()) {
+                    \Illuminate\Support\Facades\Notification::send(
+                        $notifyRecipients,
+                        new \App\Notifications\NewJobApplicationNotification($application, (bool) $existingApp)
+                    );
+                }
+            } catch (\Throwable $notifErr) {
+                Log::warning('Gagal mencatat notifikasi lamaran baru: ' . $notifErr->getMessage(), [
+                    'application_id' => $application->id,
+                ]);
+            }
+
             return redirect()->route('profile', ['tab' => 'riwayat'])
                 ->with('application_submitted', [
                     'job_title'    => $job->localized_title ?? $job->title,
@@ -253,6 +275,7 @@ class JobApplicationController extends Controller
         $notes = $request->input('notes');
         $historyNotes = null;
         $customSuccessMsg = null;
+        $decision = null;
 
         $defaultTemplates = [
             'Reviewed'         => JobApplication::reviewedNotesTemplate($application->effectiveTestDeadlineDays()),

@@ -757,22 +757,45 @@
         html.light-mode .incomplete-modal-card,
         html.light-mode .bg-\[\#0a0707\] {
             background-color: #FFFFFF !important;
-            border-color: rgba(245, 158, 11, 0.4) !important;
+            border-color: rgba(226, 232, 240, 0.95) !important;
             box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.20) !important;
         }
 
         html.light-mode .incomplete-modal-card h3 {
-            color: #111827 !important;
+            color: #0F172A !important;
         }
 
         html.light-mode .incomplete-modal-card p {
-            color: #4B5563 !important;
+            color: #475569 !important;
         }
 
         html.light-mode .incomplete-summary-box,
         html.light-mode .bg-\[\#140c0c\] {
-            background-color: #FFFDF5 !important;
-            border: 1px solid rgba(245, 158, 11, 0.3) !important;
+            background-color: #FFFBEB !important;
+            border: 1px solid #FDE68A !important;
+        }
+
+        html.light-mode .incomplete-summary-title {
+            color: #92400E !important;
+        }
+
+        html.light-mode .incomplete-section-pill {
+            background-color: #FFFFFF !important;
+            border-color: #FDE68A !important;
+            color: #1E293B !important;
+        }
+
+        /* Company website button hover: hijau tua + teks putih (bukan neon) */
+        html.light-mode .company-website-btn:hover {
+            background-color: #2B6200 !important;
+            border-color: #2B6200 !important;
+            color: #FFFFFF !important;
+        }
+
+        html.light-mode .company-website-btn:hover svg,
+        html.light-mode .company-website-btn:hover span {
+            color: #FFFFFF !important;
+            stroke: #FFFFFF !important;
         }
 
         /* Active/selected company card */

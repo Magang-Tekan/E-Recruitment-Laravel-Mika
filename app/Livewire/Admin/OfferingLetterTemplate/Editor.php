@@ -67,10 +67,20 @@ class Editor extends Component
                 . '</ul>'
                 . '<p style="text-align: justify;">Penawaran ini berlaku hingga tanggal <strong><span style="color: #dc2626;">{{batas_respon}}</span></strong>. Apabila Anda menyetujui seluruh syarat dan ketentuan di atas, silakan menandatangani surat penawaran ini sebagai bentuk konfirmasi penerimaan.</p>'
                 . '<p>Atas perhatian dan kerja samanya, kami ucapkan terima kasih.</p>'
-                . '<table data-sig-grid="true"><tbody><tr>'
-                . '<td><p style="text-align: center;"><strong>Pihak Perusahaan,</strong><br>HRD / Management<br><br><br><br>_________________________<br><strong>HRD <span style="color: #dc2626;">{{nama_perusahaan}}</span></strong></p></td>'
-                . '<td><p style="text-align: center;"><strong>Menyetujui,</strong><br>Kandidat / Pelamar<br><br><br><br>_________________________<br><strong><span style="color: #dc2626;">{{nama_kandidat}}</span></strong></p></td>'
-                . '</tr></tbody></table>';
+                . '<table data-sig-grid="true"><tbody>'
+                . '<tr data-sig-row="header">'
+                . '<td><p style="text-align: center;"><strong>Pihak Perusahaan,</strong><br>HRD / Management</p></td>'
+                . '<td><p style="text-align: center;"><strong>Menyetujui,</strong><br>Kandidat / Pelamar</p></td>'
+                . '</tr>'
+                . '<tr data-sig-row="space">'
+                . '<td><p style="text-align: center;">&nbsp;</p></td>'
+                . '<td><p style="text-align: center;">&nbsp;</p></td>'
+                . '</tr>'
+                . '<tr data-sig-row="name">'
+                . '<td><p style="text-align: center;"><strong>HRD <span style="color: #dc2626;">{{nama_perusahaan}}</span></strong></p></td>'
+                . '<td><p style="text-align: center;"><strong><span style="color: #dc2626;">{{nama_kandidat}}</span></strong></p></td>'
+                . '</tr>'
+                . '</tbody></table>';
         }
     }
 
@@ -119,24 +129,45 @@ class Editor extends Component
             $this->templateId = $template->id;
             session()->flash('success', 'Template Offering Letter berhasil dibuat.');
         }
+
+        $this->dispatch('offering-template-saved', id: $this->templateId);
+    }
+
+    public function duplicate(?string $content = null, ?string $headerHtml = null, ?string $footerHtml = null, ?array $settings = null): void
+    {
+        $baseName = trim($this->name) ?: 'Template Offering Letter';
+        $copy = OfferingLetterTemplate::create([
+            'name' => $baseName . ' (Copy)',
+            'employee_type' => $this->employee_type ?: null,
+            'content' => $content !== null && $content !== '' ? $content : $this->content,
+            'header_html' => $headerHtml !== null ? ($headerHtml ?: null) : ($this->header_html ?: null),
+            'footer_html' => $footerHtml !== null ? ($footerHtml ?: null) : ($this->footer_html ?: null),
+            'settings' => $settings !== null ? array_merge($this->defaultSettings(), $settings) : $this->settings,
+            'is_active' => $this->is_active,
+            'created_by' => Auth::id(),
+        ]);
+
+        session()->flash('success', 'Duplikat templat berhasil dibuat.');
+        $routePrefix = request()->routeIs('admin.*') ? 'admin.' : 'recruiter.';
+        $this->redirectRoute($routePrefix . 'offering_letter_template.edit', ['id' => $copy->id]);
     }
 
     public function getAvailableVariablesProperty(): array
     {
         return [
-            ['key' => 'nama_kandidat', 'label' => 'Nama Kandidat'],
-            ['key' => 'email_kandidat', 'label' => 'Email Kandidat'],
-            ['key' => 'nomor_surat', 'label' => 'Nomor Surat'],
-            ['key' => 'posisi', 'label' => 'Posisi / Jabatan'],
-            ['key' => 'departemen', 'label' => 'Departemen'],
-            ['key' => 'tipe_karyawan', 'label' => 'Tipe Karyawan'],
-            ['key' => 'gaji', 'label' => 'Gaji Pokok'],
-            ['key' => 'benefit', 'label' => 'Tunjangan & Benefit'],
-            ['key' => 'tanggal_masuk', 'label' => 'Tanggal Bergabung'],
-            ['key' => 'tanggal_akhir_kontrak', 'label' => 'Tanggal Akhir Kontrak'],
-            ['key' => 'lokasi_kerja', 'label' => 'Lokasi Kerja'],
-            ['key' => 'batas_respon', 'label' => 'Batas Waktu Respon'],
-            ['key' => 'nama_perusahaan', 'label' => 'Nama Perusahaan'],
+            ['key' => 'nama_kandidat', 'label' => 'Nama Kandidat', 'category' => 'KANDIDAT', 'example' => 'Budi Santoso'],
+            ['key' => 'email_kandidat', 'label' => 'Email Kandidat', 'category' => 'KANDIDAT', 'example' => 'budi.santoso@email.com'],
+            ['key' => 'posisi', 'label' => 'Posisi / Jabatan', 'category' => 'PEKERJAAN & KOMPENSASI', 'example' => 'Software Engineer'],
+            ['key' => 'departemen', 'label' => 'Departemen', 'category' => 'PEKERJAAN & KOMPENSASI', 'example' => 'Teknologi Informasi'],
+            ['key' => 'tipe_karyawan', 'label' => 'Tipe Karyawan', 'category' => 'PEKERJAAN & KOMPENSASI', 'example' => 'Karyawan Tetap (PKWTT)'],
+            ['key' => 'gaji', 'label' => 'Gaji Pokok', 'category' => 'PEKERJAAN & KOMPENSASI', 'example' => 'Rp 5.000.000'],
+            ['key' => 'benefit', 'label' => 'Tunjangan & Benefit', 'category' => 'PEKERJAAN & KOMPENSASI', 'example' => 'BPJS Kesehatan, Tunjangan Transport'],
+            ['key' => 'tanggal_masuk', 'label' => 'Tanggal Bergabung', 'category' => 'PEKERJAAN & KOMPENSASI', 'example' => '01 Januari 2027'],
+            ['key' => 'tanggal_akhir_kontrak', 'label' => 'Tanggal Akhir Kontrak', 'category' => 'PEKERJAAN & KOMPENSASI', 'example' => '31 Desember 2027'],
+            ['key' => 'lokasi_kerja', 'label' => 'Lokasi Kerja', 'category' => 'PEKERJAAN & KOMPENSASI', 'example' => 'Kantor Pusat Jakarta'],
+            ['key' => 'nomor_surat', 'label' => 'Nomor Surat', 'category' => 'SURAT & PERUSAHAAN', 'example' => 'OL/2026/12/0008'],
+            ['key' => 'nama_perusahaan', 'label' => 'Nama Perusahaan', 'category' => 'SURAT & PERUSAHAAN', 'example' => 'PT Autentik Karya Analitika'],
+            ['key' => 'batas_respon', 'label' => 'Batas Waktu Respon', 'category' => 'SURAT & PERUSAHAAN', 'example' => '30 Desember 2026, 17:00 WIB'],
         ];
     }
 
