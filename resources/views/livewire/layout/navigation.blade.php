@@ -91,7 +91,7 @@ new class extends Component
                    aria-haspopup="true"
                    :aria-expanded="langOpen"
                    title="{{ $navAppLocale === 'en' ? 'Switch Language (Current: English)' : 'Ganti Bahasa (Saat ini: Indonesia)' }}"
-                   class="inline-flex items-center gap-2 px-3 py-1.5 h-9 rounded-full border border-slate-200/80 dark:border-[#1D2E54] bg-white dark:bg-[#14203A] hover:bg-slate-50 dark:hover:bg-[#1A2A4C] text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-2xs transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:focus:ring-[#93F514]/20 group cursor-pointer">
+                   class="inline-flex items-center gap-2 px-3 py-1.5 h-9 rounded-full border border-slate-200/80 dark:border-[#1D2E54] bg-white dark:bg-[#14203A] hover:bg-slate-50 dark:hover:bg-[#1A2A4C] text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-2xs transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:focus:ring-emerald-600/30 group cursor-pointer">
                     @if($navAppLocale === 'en')
                         <svg class="w-4 h-4 rounded-full shrink-0 shadow-2xs border border-slate-200 dark:border-slate-700" viewBox="80 0 480 480" aria-hidden="true">
                             <path fill="#012169" d="M0 0h640v480H0z"/>
@@ -134,7 +134,7 @@ new class extends Component
                     <button type="button"
                             data-lang-btn="id"
                             onclick="window.mikaSwitchLocale('id', '{{ $navAppUrl }}')"
-                            class="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors duration-150 cursor-pointer {{ $navAppLocale === 'id' ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-[#93F514]' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#14203A]' }}">
+                            class="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors duration-150 cursor-pointer {{ $navAppLocale === 'id' ? 'bg-emerald-50 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#14203A]' }}">
                         <div class="flex items-center gap-2.5">
                             <svg class="w-4 h-4 rounded-full shrink-0 shadow-2xs border border-slate-200 dark:border-slate-700" viewBox="0 0 512 512" aria-hidden="true">
                                 <path fill="#e12237" d="M0 0h512v256H0z"/>
@@ -143,7 +143,7 @@ new class extends Component
                             <span class="truncate">{{ __('Bahasa Indonesia') }}</span>
                         </div>
                         @if($navAppLocale === 'id')
-                            <svg class="w-4 h-4 text-emerald-600 dark:text-[#93F514] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
                             </svg>
                         @endif
@@ -153,7 +153,7 @@ new class extends Component
                     <button type="button"
                             data-lang-btn="en"
                             onclick="window.mikaSwitchLocale('en', '{{ $navAppUrl }}')"
-                            class="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors duration-150 cursor-pointer {{ $navAppLocale === 'en' ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-[#93F514]' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#14203A]' }}">
+                            class="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors duration-150 cursor-pointer {{ $navAppLocale === 'en' ? 'bg-emerald-50 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#14203A]' }}">
                         <div class="flex items-center gap-2.5">
                             <svg class="w-4 h-4 rounded-full shrink-0 shadow-2xs border border-slate-200 dark:border-slate-700" viewBox="80 0 480 480" aria-hidden="true">
                                 <path fill="#012169" d="M0 0h640v480H0z"/>
@@ -165,7 +165,7 @@ new class extends Component
                             <span class="truncate">{{ __('English') }}</span>
                         </div>
                         @if($navAppLocale === 'en')
-                            <svg class="w-4 h-4 text-emerald-600 dark:text-[#93F514] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
                             </svg>
                         @endif
@@ -240,10 +240,10 @@ new class extends Component
                             <template x-if="photo">
                                 <img :src="photo" alt="{{ $displayName }}" referrerpolicy="no-referrer"
                                      x-on:error="photo = null"
-                                     class="w-8 h-8 rounded-full object-cover ring-2 ring-emerald-500/20 dark:ring-[#93F514]/30 group-hover:ring-emerald-500 dark:group-hover:ring-[#93F514] transition">
+                                     class="w-8 h-8 rounded-full object-cover ring-2 ring-emerald-500/20 dark:ring-emerald-600/50 group-hover:ring-emerald-500 dark:group-hover:ring-emerald-500 transition">
                             </template>
                             <template x-if="!photo">
-                                <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-emerald-600 via-teal-500 to-emerald-500 dark:from-[#93F514] dark:to-emerald-400 dark:text-black flex items-center justify-center text-white font-bold text-xs shadow-2xs">
+                                <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-emerald-600 via-teal-500 to-emerald-500 dark:from-emerald-700 dark:to-emerald-600 dark:text-white flex items-center justify-center text-white font-bold text-xs shadow-2xs">
                                     <span x-text="initial"></span>
                                 </div>
                             </template>
@@ -251,7 +251,7 @@ new class extends Component
 
                         <div class="text-left leading-tight max-w-[150px] truncate">
                             <span class="block text-xs font-bold text-gray-800 dark:text-gray-200 truncate" x-data="{{ json_encode(['name' => $displayName]) }}" x-text="name" x-on:profile-updated.window="if ($event.detail && $event.detail.name) name = $event.detail.name"></span>
-                            <span class="block text-[9.5px] font-semibold text-emerald-600 dark:text-[#93F514] uppercase tracking-wider">{{ __($roleLabel) }}</span>
+                            <span class="block text-[9.5px] font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">{{ __($roleLabel) }}</span>
                         </div>
 
                         <svg class="w-4 h-4 text-gray-400 group-hover:text-gray-600 dark:group-hover:text-gray-200 transition-transform group-hover:translate-y-0.5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
@@ -283,7 +283,7 @@ new class extends Component
                             {{ __('Portal Asesmen Karyawan') }}
                         </x-dropdown-link>
                         @if((bool) $user?->is_recruiter)
-                            <x-dropdown-link :href="route('recruiter.dashboard')" class="text-emerald-600 dark:text-[#93F514] font-bold">
+                            <x-dropdown-link :href="route('recruiter.dashboard')" class="text-emerald-600 dark:text-emerald-400 font-bold">
                                 {{ __('Dashboard Panel Recruiter') }}
                             </x-dropdown-link>
                         @endif
@@ -355,24 +355,24 @@ new class extends Component
                     </div>
                     <button type="button"
                             onclick="window.mikaSwitchLocale('id', '{{ $navAppUrl }}')"
-                            class="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold {{ $navAppLocale === 'id' ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-[#93F514]' : 'text-slate-700 dark:text-slate-300' }}">
+                            class="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold {{ $navAppLocale === 'id' ? 'bg-emerald-50 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-300' }}">
                         <div class="flex items-center gap-2">
                             <svg class="w-3.5 h-3.5 rounded-full shrink-0 border border-slate-200 dark:border-slate-700" viewBox="0 0 512 512"><path fill="#e12237" d="M0 0h512v256H0z"/><path fill="#ffffff" d="M0 256h512v256H0z"/></svg>
                             <span>{{ __('Bahasa Indonesia') }}</span>
                         </div>
                         @if($navAppLocale === 'id')
-                            <svg class="w-3.5 h-3.5 text-emerald-600 dark:text-[#93F514]" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" /></svg>
+                            <svg class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" /></svg>
                         @endif
                     </button>
                     <button type="button"
                             onclick="window.mikaSwitchLocale('en', '{{ $navAppUrl }}')"
-                            class="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold {{ $navAppLocale === 'en' ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-[#93F514]' : 'text-slate-700 dark:text-slate-300' }}">
+                            class="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold {{ $navAppLocale === 'en' ? 'bg-emerald-50 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-300' }}">
                         <div class="flex items-center gap-2">
                             <svg class="w-3.5 h-3.5 rounded-full shrink-0 border border-slate-200 dark:border-slate-700" viewBox="80 0 480 480"><path fill="#012169" d="M0 0h640v480H0z"/><path fill="#FFF" d="m75 0 244 181L562 0h78v62L400 241l240 178v61h-80L320 301 81 480H0v-60l239-178L0 64V0h75z"/><path fill="#C8102E" d="m424 281 216 159v40L369 281h55zm-104-41 240 180H480L320 300v-60zM80 0l240 180h-80L0 45V0h80zM0 420l240-180h55L79 420H0z"/><path fill="#FFF" d="M241 0v480h160V0H241zM0 160v160h640V160H0z"/><path fill="#C8102E" d="M267 0v480h106V0H267zM0 187v106h640V187H0z"/></svg>
                             <span>{{ __('English') }}</span>
                         </div>
                         @if($navAppLocale === 'en')
-                            <svg class="w-3.5 h-3.5 text-emerald-600 dark:text-[#93F514]" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" /></svg>
+                            <svg class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" /></svg>
                         @endif
                     </button>
                 </div>
@@ -441,10 +441,10 @@ new class extends Component
                     <template x-if="photo">
                         <img :src="photo" alt="{{ $displayName }}" referrerpolicy="no-referrer"
                              x-on:error="photo = null"
-                             class="w-7 h-7 rounded-full object-cover ring-1 ring-emerald-500/20 dark:ring-[#93F514]/30">
+                             class="w-7 h-7 rounded-full object-cover ring-1 ring-emerald-500/20 dark:ring-emerald-600/50">
                     </template>
                     <template x-if="!photo">
-                        <div class="w-7 h-7 rounded-full bg-gradient-to-tr from-emerald-600 to-teal-500 dark:from-[#93F514] dark:to-emerald-400 dark:text-black flex items-center justify-center text-white font-bold text-xs shrink-0">
+                        <div class="w-7 h-7 rounded-full bg-gradient-to-tr from-emerald-600 to-teal-500 dark:from-emerald-700 dark:to-emerald-600 dark:text-white flex items-center justify-center text-white font-bold text-xs shrink-0">
                             <span x-text="initial"></span>
                         </div>
                     </template>
@@ -476,10 +476,10 @@ new class extends Component
                     <template x-if="photo">
                         <img :src="photo" alt="{{ $displayName }}" referrerpolicy="no-referrer"
                              x-on:error="photo = null"
-                             class="w-10 h-10 rounded-full object-cover ring-2 ring-emerald-500/20 dark:ring-[#93F514]/30 shrink-0">
+                             class="w-10 h-10 rounded-full object-cover ring-2 ring-emerald-500/20 dark:ring-emerald-600/50 shrink-0">
                     </template>
                     <template x-if="!photo">
-                        <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-emerald-600 to-teal-500 dark:from-[#93F514] dark:to-emerald-400 dark:text-black flex items-center justify-center text-white font-bold text-sm shrink-0">
+                        <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-emerald-600 to-teal-500 dark:from-emerald-700 dark:to-emerald-600 dark:text-white flex items-center justify-center text-white font-bold text-sm shrink-0">
                             <span x-text="initial"></span>
                         </div>
                     </template>
@@ -488,7 +488,7 @@ new class extends Component
                     <div class="font-bold text-sm text-gray-900 dark:text-white truncate" x-data="{{ json_encode(['name' => $displayName]) }}" x-text="name" x-on:profile-updated.window="if ($event.detail && $event.detail.name) name = $event.detail.name"></div>
                     <div class="flex items-center gap-2 mt-0.5">
                         <span class="text-xs text-gray-500 dark:text-gray-400 truncate">{{ auth()->user()->email }}</span>
-                        <span class="px-1.5 py-0.5 text-[9px] font-extrabold uppercase rounded bg-emerald-100 dark:bg-[#93F514]/15 text-emerald-800 dark:text-[#93F514] border border-emerald-200 dark:border-[#93F514]/30 shrink-0">{{ __($roleLabel) }}</span>
+                        <span class="px-1.5 py-0.5 text-[9px] font-extrabold uppercase rounded bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700/60 shrink-0">{{ __($roleLabel) }}</span>
                     </div>
                 </div>
             </div>
@@ -511,7 +511,7 @@ new class extends Component
                         {{ __('Portal Asesmen Karyawan') }}
                     </x-responsive-nav-link>
                     @if((bool) $user?->is_recruiter)
-                        <x-responsive-nav-link :href="route('recruiter.dashboard')" class="rounded-xl font-bold text-emerald-600 dark:text-[#93F514]">
+                        <x-responsive-nav-link :href="route('recruiter.dashboard')" class="rounded-xl font-bold text-emerald-600 dark:text-emerald-400">
                             {{ __('Dashboard Panel Recruiter') }}
                         </x-responsive-nav-link>
                     @endif

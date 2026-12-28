@@ -29,10 +29,10 @@
 }">
 <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
     <!-- Header Card -->
-    <div class="relative overflow-hidden bg-white dark:bg-[#0D1527] rounded-2xl shadow-sm border border-slate-200/80 dark:border-[#1D2E54] border-l-4 border-l-emerald-600 dark:border-l-[#93F514] p-5 sm:p-6">
+    <div class="relative overflow-hidden bg-white dark:bg-[#0D1527] rounded-2xl shadow-sm border border-slate-200/80 dark:border-[#1D2E54] border-l-4 border-l-emerald-600 dark:border-l-emerald-600 p-5 sm:p-6">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div class="space-y-1.5">
-                <a href="{{ route('profile', ['tab' => 'riwayat']) }}" class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-[#93F514] hover:underline">
+                <a href="{{ route('profile', ['tab' => 'riwayat']) }}" class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline">
                     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
                     </svg>
@@ -52,7 +52,7 @@
             <div class="flex flex-wrap items-center gap-2.5 shrink-0">
                 @php
                     $statusBadge = match(true) {
-                        $offeringLetter->status === 'accepted' => 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-[#93F514] dark:border-emerald-800/60',
+                        $offeringLetter->status === 'accepted' => 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-700/60',
                         $offeringLetter->status === 'rejected' => 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60',
                         $offeringLetter->isExpired() || $offeringLetter->status === 'expired' => 'bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
                         default => 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60',
@@ -64,7 +64,7 @@
 
                 @if ($offeringLetter->status === 'accepted')
                     <a href="{{ route('offering_letter.download', ['id' => $offeringLetter->id, 'download' => 1]) }}" target="_blank"
-                       class="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-[#93F514] dark:hover:bg-[#82dc12] dark:text-black text-xs font-bold rounded-xl shadow-sm transition">
+                       class="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-700 dark:hover:bg-emerald-800 dark:text-white text-xs font-bold rounded-xl shadow-sm transition">
                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                         </svg>
@@ -81,7 +81,7 @@
              x-init="setTimeout(() => show = false, 5000)"
              x-show="show"
              x-transition.opacity.duration.300ms
-             class="flex items-center justify-between gap-3 p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-[#93F514] text-xs font-semibold shadow-xs">
+             class="flex items-center justify-between gap-3 p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-700/60 text-emerald-700 dark:text-emerald-300 text-xs font-semibold shadow-xs">
             <div class="flex items-center gap-3">
                 <svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
@@ -391,9 +391,9 @@
             }
         }" x-ref="outerWrap">
             <div class="mx-auto relative" :style="'width: ' + Math.round(pageWidthCm * cmToPx() * scale) + 'px; height: ' + scaledHeightPx + 'px;'">
-                <div x-ref="paper" :style="paperStyle()" class="relative ol-applicant-doc">
+                <div x-ref="paper" :style="paperStyle()" class="relative ol-applicant-doc offering-paper">
                     {{-- Page 1 sheet --}}
-                    <div class="absolute left-0 right-0 top-0 bg-white shadow-md rounded-sm border border-slate-200/80"
+                    <div class="offering-page absolute left-0 right-0 top-0 bg-white shadow-md rounded-sm border border-slate-200"
                          :style="'height: ' + pageHeightCm + 'cm;'">
                         @if ($tplHasHeader)
                             <div x-ref="headerBox" class="ol-hf-header" style="position: absolute; top: 0; left: 0; right: 0; padding: 0;">
@@ -419,7 +419,7 @@
 
                     {{-- Additional pages (2..N) --}}
                     <template x-for="pg in extraPages()" :key="'ol-pg-' + pg">
-                        <div class="absolute left-0 right-0 bg-white shadow-md rounded-sm border border-slate-200/80"
+                        <div class="offering-page absolute left-0 right-0 bg-white shadow-md rounded-sm border border-slate-200"
                              :style="extraSheetStyle(pg)">
                             @if ($tplHasHeader)
                                 <div class="ol-hf-header" style="position: absolute; top: 0; left: 0; right: 0; padding: 0;">
@@ -455,8 +455,11 @@
         </div>
 
         <style>
+            .ol-applicant-doc {
+                color: #0f172a;
+            }
             .ol-applicant-doc .ol-hf-content p { margin: 0; }
-            .ol-applicant-doc .ol-hf-content img { width: 100%; max-width: 100%; height: auto; display: block; }
+            .ol-applicant-doc .ol-hf-content img { width: 100%; max-width: 100%; height: auto; display: block; filter: none !important; }
             .ol-applicant-doc .ol-hf-page-num {
                 font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
                 font-size: 8.5pt;
@@ -464,6 +467,7 @@
                 text-align: right;
                 line-height: 1.2;
             }
+            .ol-applicant-doc .ol-doc-body { background-color: #ffffff; color: #0f172a; }
             .ol-applicant-doc .ol-doc-body h1 { font-size: 1.75rem; font-weight: 700; line-height: 1.25; margin: 0.75rem 0; }
             .ol-applicant-doc .ol-doc-body h2 { font-size: 1.375rem; font-weight: 700; line-height: 1.25; margin: 0.65rem 0; }
             .ol-applicant-doc .ol-doc-body h3 { font-size: 1.125rem; font-weight: 600; line-height: 1.25; margin: 0.5rem 0; }
@@ -471,18 +475,18 @@
             .ol-applicant-doc .ol-doc-body ul { list-style-type: disc; padding-left: 1.5rem; margin: 0.5rem 0; }
             .ol-applicant-doc .ol-doc-body ol { list-style-type: decimal; padding-left: 1.5rem; margin: 0.5rem 0; }
             .ol-applicant-doc .ol-doc-body li p { margin: 0.1rem 0; }
-            .ol-applicant-doc .ol-doc-body table { border-collapse: collapse; width: 100%; margin: 0.65rem 0; }
-            .ol-applicant-doc .ol-doc-body td, .ol-applicant-doc .ol-doc-body th { border: 1px solid #cbd5e1; padding: 5px 10px; vertical-align: top; }
+            .ol-applicant-doc .ol-doc-body table { border-collapse: collapse; width: 100%; margin: 0.65rem 0; background-color: #ffffff !important; }
+            .ol-applicant-doc .ol-doc-body td, .ol-applicant-doc .ol-doc-body th { border: 1px solid #cbd5e1; padding: 5px 10px; vertical-align: top; color: #0f172a; background-color: #ffffff; }
             .ol-applicant-doc .ol-doc-body td p, .ol-applicant-doc .ol-doc-body th p { margin: 0; }
             .ol-applicant-doc .ol-doc-body th { background-color: #f8fafc; font-weight: 600; }
-            .ol-applicant-doc .ol-doc-body table[data-sig-grid] { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 1.25rem; }
-            .ol-applicant-doc .ol-doc-body table[data-sig-grid] td, .ol-applicant-doc .ol-doc-body table[data-sig-grid] th { border: none !important; padding: 4px 12px !important; background: transparent !important; width: 50%; text-align: center !important; vertical-align: top; }
-            .ol-applicant-doc .ol-doc-body table[data-sig-grid] tr[data-sig-row="header"] td { vertical-align: top; padding-bottom: 4px !important; }
-            .ol-applicant-doc .ol-doc-body table[data-sig-grid] tr[data-sig-row="space"] td { height: 90px; vertical-align: middle !important; text-align: center !important; padding: 4px 12px !important; overflow: visible; }
-            .ol-applicant-doc .ol-doc-body table[data-sig-grid] tr[data-sig-row="space"] td img { height: 105px; max-height: 115px; max-width: 280px; width: auto; object-fit: contain; display: block; margin: -8px auto; transform: scale(1.3); transform-origin: center; mix-blend-mode: multiply; }
-            .ol-applicant-doc .ol-doc-body table[data-sig-grid] tr[data-sig-row="name"] td { vertical-align: top; padding-top: 4px !important; }
-            .ol-applicant-doc .ol-doc-body table[data-sig-grid] tr[data-sig-row="name"] td p { width: 78%; margin: 0 auto !important; border-top: 1px solid #111827; padding-top: 6px; text-align: center; }
-            .ol-applicant-doc .ol-doc-body img { max-width: 100%; height: auto; }
+            .ol-applicant-doc .ol-doc-body table[data-sig-grid] { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 12px 0; margin-top: 1.25rem; background-color: #ffffff !important; }
+            .ol-applicant-doc .ol-doc-body table[data-sig-grid] td, .ol-applicant-doc .ol-doc-body table[data-sig-grid] th { border: none !important; padding: 6px 12px !important; background-color: #ffffff !important; color: #0f172a !important; width: 50%; text-align: center !important; vertical-align: top; }
+            .ol-applicant-doc .ol-doc-body table[data-sig-grid] tr[data-sig-row="header"] td { vertical-align: top; padding-bottom: 6px !important; color: #0f172a !important; }
+            .ol-applicant-doc .ol-doc-body table[data-sig-grid] tr[data-sig-row="space"] td { height: 96px; vertical-align: middle !important; text-align: center !important; padding: 6px 12px !important; overflow: visible; background-color: #ffffff !important; border: 1px solid #cbd5e1 !important; border-radius: 6px; }
+            .ol-applicant-doc .ol-doc-body table[data-sig-grid] tr[data-sig-row="space"] td img { height: 105px; max-height: 115px; max-width: 280px; width: auto; object-fit: contain; display: block; margin: -8px auto; transform: scale(1.3); transform-origin: center; mix-blend-mode: multiply; filter: none !important; }
+            .ol-applicant-doc .ol-doc-body table[data-sig-grid] tr[data-sig-row="name"] td { vertical-align: top; padding-top: 8px !important; color: #0f172a !important; }
+            .ol-applicant-doc .ol-doc-body table[data-sig-grid] tr[data-sig-row="name"] td p { width: 82%; margin: 0 auto !important; border-top: 1px solid #0f172a; padding-top: 6px; text-align: center; color: #0f172a !important; }
+            .ol-applicant-doc .ol-doc-body img { max-width: 100%; height: auto; filter: none !important; }
             .ol-applicant-doc .ol-doc-body a { color: #2563eb; text-decoration: underline; cursor: pointer; }
             .ol-applicant-doc .ol-doc-body a:hover { color: #1d4ed8; }
             .ol-applicant-doc .ol-doc-body hr { border: 0; border-top: 1px solid #cbd5e1; margin: 0.75rem 0; }
@@ -499,7 +503,7 @@
         <!-- Bagian 1: Ringkasan Penawaran Kerja -->
         <div class="bg-white dark:bg-[#0D1527] rounded-2xl border border-slate-200/80 dark:border-[#1D2E54] p-5 sm:p-6 shadow-sm space-y-5">
         <div class="flex items-start gap-3 border-b border-slate-100 dark:border-[#1D2E54] pb-4">
-            <span class="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-[#14203A] border border-emerald-200 dark:border-[#1D2E54] text-emerald-700 dark:text-[#93F514] text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">1</span>
+            <span class="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-[#14203A] border border-emerald-200 dark:border-[#1D2E54] text-emerald-700 dark:text-emerald-400 text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">1</span>
             <div>
                 <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-snug">Ringkasan Penawaran Kerja</h2>
                 <p class="text-xs text-slate-500 dark:text-[#93A5C9] mt-0.5">Harap periksa seluruh rincian posisi, kompensasi, dan jadwal mulai kerja Anda di bawah ini.</p>
@@ -517,7 +521,7 @@
             </div>
             <div class="p-3.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/50">
                 <p class="text-[10.5px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">Gaji Pokok</p>
-                <p class="text-sm font-extrabold text-emerald-700 dark:text-[#93F514] mt-1">Rp {{ number_format($offeringLetter->salary_amount, 0, ',', '.') }} / bulan</p>
+                <p class="text-sm font-extrabold text-emerald-700 dark:text-emerald-400 mt-1">Rp {{ number_format($offeringLetter->salary_amount, 0, ',', '.') }} / bulan</p>
             </div>
             <div class="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#14203A]/70 border border-slate-200/70 dark:border-[#1D2E54]">
                 <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-[#93A5C9]">Status Hubungan Kerja</p>
@@ -571,7 +575,7 @@
                     <p class="text-sm font-bold text-slate-900 dark:text-white mt-0.5">{{ $offeringLetter->creator?->name ?? 'Tim HR' }}</p>
                     <p class="text-[11px] text-slate-500 dark:text-[#93A5C9]">HRD / Manajemen &bull; {{ $offeringLetter->jobApplication?->job?->company?->name ?? config('app.name') }}</p>
                 </div>
-                <img src="{{ asset('storage/' . ltrim($offeringLetter->admin_signature_path, '/')) }}" alt="Tanda Tangan Perusahaan" class="h-24 bg-white rounded-xl border border-slate-200 p-2 self-start sm:self-center">
+                <img src="{{ asset('storage/' . ltrim($offeringLetter->admin_signature_path, '/')) }}" alt="Tanda Tangan Perusahaan" class="h-24 bg-white rounded-xl border border-slate-300 p-2 self-start sm:self-center">
             </div>
         @endif
     </div>
@@ -596,14 +600,14 @@
                      }">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#1D2E54]">
                         <div class="flex items-start gap-3">
-                            <span class="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-[#14203A] border border-emerald-200 dark:border-[#1D2E54] text-emerald-700 dark:text-[#93F514] text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">2</span>
+                            <span class="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-[#14203A] border border-emerald-200 dark:border-[#1D2E54] text-emerald-700 dark:text-emerald-400 text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">2</span>
                             <div>
                                 <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-snug">Konfirmasi Persetujuan</h2>
                                 <p class="text-xs text-slate-500 dark:text-[#93A5C9] mt-0.5">Baca dan centang seluruh poin persetujuan di bawah ini sebelum menandatangani.</p>
                             </div>
                         </div>
                         <span class="self-start sm:self-auto px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors duration-75"
-                              :class="checkedCount === total && total > 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-[#93F514] dark:border-emerald-800/60' : 'bg-slate-50 text-slate-600 border-slate-200 dark:bg-[#14203A] dark:text-[#93A5C9] dark:border-[#1D2E54]'"
+                              :class="checkedCount === total && total > 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-700/60' : 'bg-slate-50 text-slate-600 border-slate-200 dark:bg-[#14203A] dark:text-[#93A5C9] dark:border-[#1D2E54]'"
                               x-text="checkedCount + ' / ' + total + ' disetujui'">
                             0 / {{ $totalChecklist }} disetujui
                         </span>
@@ -629,7 +633,7 @@
                 <div class="space-y-4 pt-5 border-t border-slate-100 dark:border-[#1D2E54]">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div class="flex items-start gap-3">
-                            <span class="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-[#14203A] border border-emerald-200 dark:border-[#1D2E54] text-emerald-700 dark:text-[#93F514] text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">3</span>
+                            <span class="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-[#14203A] border border-emerald-200 dark:border-[#1D2E54] text-emerald-700 dark:text-emerald-400 text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">3</span>
                             <div>
                                 <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-snug">Tanda Tangan Digital</h2>
                                 <p class="text-xs text-slate-500 dark:text-[#93A5C9] mt-0.5">Gambar tanda tangan Anda pada kanvas di bawah atau unggah foto tanda tangan.</p>
@@ -696,7 +700,7 @@
                                 $wire.set('signatureData', '', false);
                             }
                         }" class="space-y-2.5">
-                            <div class="relative border-2 border-dashed border-slate-300 dark:border-slate-600 rounded-2xl bg-white overflow-hidden">
+                            <div class="relative border-2 border-dashed border-slate-300 rounded-2xl bg-white overflow-hidden">
                                 <canvas x-ref="canvas"
                                         style="cursor: url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M3 21l3.75-.75L20.5 6.5a2.12 2.12 0 0 0-3-3L3.75 17.25L3 21z' fill='%230f172a' stroke='%23ffffff' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E&quot;) 3 21, default;"
                                         class="w-full h-52 sm:h-60 touch-none block"></canvas>
@@ -723,7 +727,7 @@
                                    class="block w-full text-xs text-slate-500 dark:text-[#93A5C9] file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-600 file:text-white hover:file:bg-emerald-500 cursor-pointer">
                             <p class="text-[11px] text-slate-400 dark:text-[#93A5C9]">Format yang didukung: PNG, JPG, JPEG (maks. 2 MB).</p>
 
-                            <div wire:loading wire:target="signatureUpload" class="flex items-center gap-2 text-xs font-semibold text-emerald-600 dark:text-[#93F514]">
+                            <div wire:loading wire:target="signatureUpload" class="flex items-center gap-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                                 <svg class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
                                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
@@ -744,10 +748,10 @@
                                 @endphp
                                 <div class="flex items-center gap-3 pt-1">
                                     @if ($previewUrl)
-                                        <img src="{{ $previewUrl }}" alt="Preview TTD" class="h-24 border border-slate-200 rounded-xl p-1.5 bg-white">
+                                        <img src="{{ $previewUrl }}" alt="Preview TTD" class="h-24 border border-slate-300 rounded-xl p-1.5 bg-white">
                                     @endif
                                     <div class="text-xs space-y-1">
-                                        <p class="font-semibold text-emerald-700 dark:text-[#93F514]">Foto TTD siap dikirim</p>
+                                        <p class="font-semibold text-emerald-700 dark:text-emerald-400">Foto TTD siap dikirim</p>
                                         <button type="button" wire:click="$set('signatureUpload', null)" class="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer">
                                             Hapus &amp; Pilih Ulang
                                         </button>
@@ -771,7 +775,7 @@
                     Tolak Penawaran
                 </button>
                 <button type="button" wire:click="acceptAndSign" wire:loading.attr="disabled"
-                        class="px-6 py-2.5 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-[#93F514] dark:hover:bg-[#82dc12] dark:text-black shadow-md shadow-emerald-600/20 dark:shadow-[#93F514]/20 disabled:opacity-60 transition cursor-pointer">
+                        class="px-6 py-2.5 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-700 dark:hover:bg-emerald-800 dark:text-white shadow-md shadow-emerald-600/20 dark:shadow-emerald-950/40 disabled:opacity-60 transition cursor-pointer">
                     <span wire:loading.remove wire:target="acceptAndSign">Terima &amp; Kirim Tanda Tangan</span>
                     <span wire:loading wire:target="acceptAndSign">Menyimpan Tanda Tangan...</span>
                 </button>
@@ -780,20 +784,20 @@
     @elseif ($offeringLetter->status === 'accepted')
         <div class="bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/60 rounded-2xl p-5 sm:p-6 space-y-3">
             <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-900/50 text-emerald-600 dark:text-[#93F514] flex items-center justify-center shrink-0">
+                <div class="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-900/50 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
                     <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
                     </svg>
                 </div>
                 <div>
-                    <h3 class="text-sm sm:text-base font-bold text-emerald-800 dark:text-[#93F514]">Offering Letter Telah Ditandatangani</h3>
+                    <h3 class="text-sm sm:text-base font-bold text-emerald-800 dark:text-emerald-300">Offering Letter Telah Ditandatangani</h3>
                     <p class="text-xs text-emerald-700 dark:text-emerald-300">
                         Ditandatangani pada {{ $offeringLetter->signed_at?->copy()->timezone('Asia/Jakarta')->locale('id')->translatedFormat('d F Y, H:i') }} WIB.
                     </p>
                 </div>
             </div>
             @if ($offeringLetter->signature_path)
-                <div class="h-32 bg-white rounded-xl border border-emerald-200 overflow-hidden inline-flex items-center justify-center px-4 py-2">
+                <div class="h-32 bg-white rounded-xl border border-slate-300 overflow-hidden inline-flex items-center justify-center px-4 py-2">
                     <img src="{{ asset('storage/' . $offeringLetter->signature_path) }}" alt="Tanda Tangan Anda" class="h-full w-auto object-contain scale-125">
                 </div>
             @endif

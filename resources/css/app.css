@@ -338,3 +338,228 @@ input[type="week"]::-webkit-calendar-picker-indicator:hover {
     background: #d1fae5;
     border-color: #10b981;
 }
+
+/* =========================================================================
+   OFFERING LETTER PAPER ISOLATION (Always crisp white paper, dark text)
+   Prevents global dark-mode rules (tbody tr, thead tr, input, text-*, etc.)
+   from bleeding into A4 document sheets, editor content, and signature boxes.
+   ========================================================================= */
+.offering-page,
+.offering-paper .page-sheet,
+#printable-paper .page-sheet,
+.ol-applicant-doc .offering-page,
+html.dark .offering-page,
+html.dark .offering-paper .page-sheet,
+html.dark #printable-paper .page-sheet,
+html.dark .ol-applicant-doc .offering-page {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #e2e8f0 !important;
+}
+
+.offering-paper .ProseMirror,
+#printable-paper .ProseMirror,
+.ol-applicant-doc .ol-doc-body,
+html.dark .offering-paper .ProseMirror,
+html.dark #printable-paper .ProseMirror,
+html.dark .ol-applicant-doc .ol-doc-body {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+}
+
+/* Keep header/footer editable zones on white paper with dark text */
+html.dark #printable-paper .hf-editable,
+html.dark .ol-applicant-doc .hf-content,
+html.dark .ol-applicant-doc .ol-hf-content,
+html.dark #printable-paper .hf-content {
+    background-color: transparent !important;
+    color: #0f172a !important;
+}
+
+html.dark #printable-paper .hf-page-num,
+html.dark .ol-applicant-doc .ol-hf-page-num {
+    color: #64748b !important;
+}
+
+/* Never invert letterhead/footer/signature images inside document paper */
+.offering-paper img,
+.offering-page img,
+#printable-paper img,
+.ol-applicant-doc img,
+.ProseMirror img,
+html.dark .offering-paper img,
+html.dark .offering-page img,
+html.dark #printable-paper img,
+html.dark .ol-applicant-doc img,
+html.dark .ProseMirror img {
+    filter: none !important;
+    -webkit-filter: none !important;
+}
+
+/* Protect elements & tables inside document paper from global dark mode overrides */
+html.dark .offering-paper table,
+html.dark .offering-paper tbody,
+html.dark .offering-paper thead,
+html.dark .offering-paper tfoot,
+html.dark .offering-paper tr,
+html.dark .offering-paper tr:hover,
+html.dark .offering-paper td,
+html.dark .offering-paper th,
+html.dark #printable-paper table,
+html.dark #printable-paper tbody,
+html.dark #printable-paper thead,
+html.dark #printable-paper tfoot,
+html.dark #printable-paper tr,
+html.dark #printable-paper tr:hover,
+html.dark #printable-paper td,
+html.dark #printable-paper th,
+html.dark .ol-applicant-doc table,
+html.dark .ol-applicant-doc tbody,
+html.dark .ol-applicant-doc thead,
+html.dark .ol-applicant-doc tfoot,
+html.dark .ol-applicant-doc tr,
+html.dark .ol-applicant-doc tr:hover,
+html.dark .ol-applicant-doc td,
+html.dark .ol-applicant-doc th,
+html.dark .ProseMirror table,
+html.dark .ProseMirror tbody,
+html.dark .ProseMirror thead,
+html.dark .ProseMirror tfoot,
+html.dark .ProseMirror tr,
+html.dark .ProseMirror tr:hover,
+html.dark .ProseMirror td,
+html.dark .ProseMirror th {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+}
+
+html.dark .offering-paper th:not([style*="background"]),
+html.dark #printable-paper th:not([style*="background"]),
+html.dark .ol-applicant-doc th:not([style*="background"]),
+html.dark .ProseMirror th:not([style*="background"]) {
+    background-color: #f8fafc !important;
+    color: #0f172a !important;
+}
+
+html.dark .offering-paper :is(p, div, span, li, strong, b, em, i, u, h1, h2, h3, h4, h5, h6, td, th):not([style*="color:"]),
+html.dark #printable-paper :is(p, div, span, li, strong, b, em, i, u, h1, h2, h3, h4, h5, h6, td, th):not([style*="color:"]),
+html.dark .ol-applicant-doc :is(p, div, span, li, strong, b, em, i, u, h1, h2, h3, h4, h5, h6, td, th):not([style*="color:"]),
+html.dark .ProseMirror :is(p, div, span, li, strong, b, em, i, u, h1, h2, h3, h4, h5, h6, td, th):not([style*="color:"]) {
+    color: #0f172a !important;
+}
+
+/* Explicit protection for signature grid (Pihak Perusahaan & Menyetujui) */
+.offering-paper table[data-sig-grid],
+#printable-paper table[data-sig-grid],
+.ol-applicant-doc table[data-sig-grid],
+.ProseMirror table[data-sig-grid],
+html.dark .offering-paper table[data-sig-grid],
+html.dark #printable-paper table[data-sig-grid],
+html.dark .ol-applicant-doc table[data-sig-grid],
+html.dark .ProseMirror table[data-sig-grid],
+html.dark .offering-paper table[data-sig-grid] tbody,
+html.dark .offering-paper table[data-sig-grid] tr,
+html.dark .offering-paper table[data-sig-grid] tr:hover,
+html.dark .offering-paper table[data-sig-grid] td,
+html.dark .offering-paper table[data-sig-grid] th,
+html.dark #printable-paper table[data-sig-grid] tbody,
+html.dark #printable-paper table[data-sig-grid] tr,
+html.dark #printable-paper table[data-sig-grid] tr:hover,
+html.dark #printable-paper table[data-sig-grid] td,
+html.dark #printable-paper table[data-sig-grid] th,
+html.dark .ol-applicant-doc table[data-sig-grid] tbody,
+html.dark .ol-applicant-doc table[data-sig-grid] tr,
+html.dark .ol-applicant-doc table[data-sig-grid] tr:hover,
+html.dark .ol-applicant-doc table[data-sig-grid] td,
+html.dark .ol-applicant-doc table[data-sig-grid] th,
+html.dark .ProseMirror table[data-sig-grid] tbody,
+html.dark .ProseMirror table[data-sig-grid] tr,
+html.dark .ProseMirror table[data-sig-grid] tr:hover,
+html.dark .ProseMirror table[data-sig-grid] td,
+html.dark .ProseMirror table[data-sig-grid] th {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+    border-color: transparent !important;
+}
+
+/* Signature box visual framing on Applicant View (always white box + subtle slate border) */
+@media screen {
+    .ol-applicant-doc table[data-sig-grid] tr[data-sig-row="space"] td,
+    html.dark .ol-applicant-doc table[data-sig-grid] tr[data-sig-row="space"] td {
+        background-color: #ffffff !important;
+        border: 1px solid #cbd5e1 !important;
+    }
+
+    .ol-applicant-doc .ol-sig-box,
+    html.dark .ol-applicant-doc .ol-sig-box {
+        background-color: #ffffff !important;
+        border: 1px solid #cbd5e1 !important;
+        border-radius: 0.5rem;
+    }
+}
+
+/* Keep the Outline aside container itself transparent so global dark aside styling doesn't create a dark box behind the floating card */
+html.dark aside.offering-outline-aside {
+    background-color: transparent !important;
+    border-color: transparent !important;
+}
+
+/* Protect editor's inline paper elements from dark form/text rules */
+html.dark #printable-paper .hf-editable:empty::before {
+    color: #9ca3af !important;
+}
+
+html.dark #printable-paper .ProseMirror a,
+html.dark .ol-applicant-doc .ol-doc-body a {
+    color: #2563eb !important;
+}
+
+html.dark #printable-paper .ProseMirror table[data-sig-grid] tr[data-sig-row="name"] td p,
+html.dark .ol-applicant-doc .ol-doc-body table[data-sig-grid] tr[data-sig-row="name"] td p {
+    border-top: 1px solid #0f172a !important;
+}
+
+/* Preserve neutral subtle borders on non-signature tables inside paper */
+html.dark #printable-paper .ProseMirror table:not([data-sig-grid]) td,
+html.dark #printable-paper .ProseMirror table:not([data-sig-grid]) th,
+html.dark .ol-applicant-doc .ol-doc-body table:not([data-sig-grid]) td,
+html.dark .ol-applicant-doc .ol-doc-body table:not([data-sig-grid]) th {
+    border: 1px solid #cbd5e1 !important;
+}
+
+/* Prevent inline document backgrounds/highlights from getting swallowed */
+html.dark .offering-paper mark,
+html.dark #printable-paper mark,
+html.dark .ol-applicant-doc mark,
+html.dark .ProseMirror mark {
+    color: #0f172a !important;
+}
+
+/* Ensure header/footer controls strip keeps its light readability over the white paper */
+html.dark #printable-paper .hf-controls {
+    background-color: rgba(236, 253, 245, 0.96) !important;
+    border-color: #a7f3d0 !important;
+    color: #065f46 !important;
+}
+
+html.dark #printable-paper .hf-controls button:not([class*="text-red"]) {
+    background-color: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #334155 !important;
+}
+
+html.dark #printable-paper .hf-controls button[class*="text-red"] {
+    background-color: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #dc2626 !important;
+}
+
+html.dark #printable-paper .hf-controls button:hover {
+    background-color: #f8fafc !important;
+}
+
+html.dark #printable-paper .hf-controls span.bg-emerald-500 {
+    background-color: #047857 !important;
+    color: #ffffff !important;
+}

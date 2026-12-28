@@ -2085,8 +2085,20 @@
         }
 
         /* =====================================================
-           TENTANG KAMI: VISI & MISI KAMI (LIGHT MODE)
+           TENTANG KAMI: VISI & MISI KAMI (LIGHT MODE — HIJAU TUA MIKA #2D6B00)
         ===================================================== */
+        html.light-mode #about-visi-misi-section {
+            border-top-color: rgba(45, 107, 0, 0.18) !important;
+        }
+
+        html.light-mode #about-visi-misi-section h2 span {
+            color: #2D6B00 !important;
+        }
+
+        html.light-mode #about-visi-misi-section h3 {
+            color: #1f2937 !important;
+        }
+
         /* Main Executive Visi Card */
         html.light-mode .visi-card {
             background: #FFFFFF !important;
@@ -2107,25 +2119,29 @@
 
         /* Watermark quote in Visi Card */
         html.light-mode .visi-card span.font-serif {
-            color: rgba(45, 107, 0, 0.05) !important;
+            color: rgba(45, 107, 0, 0.06) !important;
         }
 
         /* Visi Perusahaan Badge */
         html.light-mode .visi-card .visi-badge,
-        html.light-mode .visi-card .rounded-full.bg-\[\#93F514\]\/15 {
+        html.light-mode .visi-card .rounded-full {
             background-color: #EAF8DA !important;
             border-color: rgba(45, 107, 0, 0.30) !important;
             color: #2D6B00 !important;
             box-shadow: 0 1px 3px rgba(45, 107, 0, 0.08) !important;
         }
 
-        /* Visi Quote Statement & Left Accent Border */
-        html.light-mode .visi-card blockquote {
-            border-left-color: #2D6B00 !important;
+        /* Visi Quote Statement & Left Accent Line */
+        html.light-mode .visi-card .about-visi-accent-line {
+            background-color: #2D6B00 !important;
         }
 
         html.light-mode .visi-card blockquote p {
             color: #111827 !important;
+        }
+
+        html.light-mode .visi-card .border-t {
+            border-top-color: rgba(45, 107, 0, 0.15) !important;
         }
 
         /* 3 Strategic Focus Pillars inside Visi Card */
@@ -2141,6 +2157,8 @@
             box-shadow: 0 4px 16px rgba(45, 107, 0, 0.08) !important;
         }
 
+        html.light-mode .visi-pillar-card .about-visi-icon,
+        html.light-mode .visi-pillar-card .w-9.h-9,
         html.light-mode .visi-pillar-card .w-10.h-10 {
             background-color: #EAF8DA !important;
             border-color: rgba(45, 107, 0, 0.30) !important;
@@ -2168,15 +2186,17 @@
             box-shadow: 0 12px 30px -4px rgba(45, 107, 0, 0.12), 0 4px 10px rgba(0, 0, 0, 0.04) !important;
         }
 
-        /* Number 01, 02, 03 - Deep Contrast Emerald */
+        /* Number 01, 02, 03 - Hijau Tua MIKA */
+        html.light-mode .misi-card .about-misi-number,
         html.light-mode .misi-card span.text-3xl {
             color: #2D6B00 !important;
         }
 
         /* Misi Icon Box */
+        html.light-mode .misi-card .about-misi-icon,
         html.light-mode .misi-card .w-10.h-10 {
             background-color: #EAF8DA !important;
-            border-color: rgba(45, 107, 0, 0.28) !important;
+            border-color: rgba(45, 107, 0, 0.30) !important;
             color: #2D6B00 !important;
         }
 

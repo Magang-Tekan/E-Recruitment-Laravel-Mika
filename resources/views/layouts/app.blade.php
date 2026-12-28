@@ -296,10 +296,10 @@
             --mika-card-light: #FFFFFF;
         }
 
-        /* Selection styling matching frontend */
+        /* Selection styling matching calm dark emerald theme */
         ::selection {
-            background-color: #93F514 !important;
-            color: #000000 !important;
+            background-color: #047857 !important;
+            color: #ffffff !important;
         }
 
         body {
@@ -344,13 +344,13 @@
 
         /* Cards, Panels, Sidebar & Headers (#0D1527) */
         html.dark header,
-        html.dark aside,
+        html.dark aside:not(.offering-outline-aside),
         html.dark .bg-gray-800,
         html.dark .bg-slate-900,
         html.dark .dark\:bg-gray-800,
         html.dark .dark\:bg-slate-900,
-        html.dark aside.bg-gray-800,
-        html.dark aside.dark\:bg-gray-800,
+        html.dark aside.bg-gray-800:not(.offering-outline-aside),
+        html.dark aside.dark\:bg-gray-800:not(.offering-outline-aside),
         html.dark header.bg-gray-800,
         html.dark header.dark\:bg-gray-800 {
             background-color: #0D1527 !important;
@@ -398,27 +398,27 @@
             background-color: #14203A !important;
         }
 
-        /* Table Header Row & Column Labels (Super Crisp!) */
-        html.dark thead tr {
+        /* Table Header Row & Column Labels (Super Crisp!) — Exclude document paper */
+        html.dark thead tr:not(.offering-paper tr):not(#printable-paper tr):not(.ol-applicant-doc tr) {
             background-color: #14203A !important;
             border-bottom: 1px solid #1D2E54 !important;
         }
 
-        html.dark thead th,
-        html.dark thead th span {
+        html.dark table:not([data-sig-grid]) thead th,
+        html.dark table:not([data-sig-grid]) thead th span {
             color: #DDE5F5 !important;
             font-weight: 700 !important;
             letter-spacing: 0.05em !important;
         }
 
-        /* Table Body Rows */
-        html.dark tbody tr {
+        /* Table Body Rows — Exclude document paper & signature tables */
+        html.dark table:not([data-sig-grid]) tbody tr {
             background-color: #0D1527 !important;
             border-color: #1D2E54 !important;
             transition: background-color 0.15s ease !important;
         }
 
-        html.dark tbody tr:hover,
+        html.dark table:not([data-sig-grid]) tbody tr:hover,
         html.dark .dark\:hover\:bg-slate-800\/40:hover,
         html.dark .dark\:hover\:bg-slate-800:hover,
         html.dark .hover\:bg-gray-50\/80:hover,
@@ -488,8 +488,8 @@
         html.dark input:focus,
         html.dark select:focus,
         html.dark textarea:focus {
-            border-color: #93F514 !important;
-            box-shadow: 0 0 0 2px rgba(147, 245, 20, 0.25) !important;
+            border-color: #10b981 !important;
+            box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25) !important;
         }
 
         /* Badges & Pills */
@@ -525,7 +525,7 @@
         html.dark .company-website-link:hover,
         html.dark td a.text-indigo-600:hover,
         html.dark td a.dark\:text-indigo-400:hover {
-            color: #93F514 !important;
+            color: #6ee7b7 !important;
         }
 
         /* Action Icons */
@@ -586,23 +586,23 @@
         html.dark button.bg-indigo-600,
         html.dark a.bg-indigo-600,
         html.dark .bg-indigo-600 {
-            background-color: #93F514 !important;
-            color: #000000 !important;
-            box-shadow: 0 4px 14px rgba(147, 245, 20, 0.25) !important;
+            background-color: #047857 !important;
+            color: #FFFFFF !important;
+            box-shadow: 0 4px 14px rgba(4, 120, 87, 0.25) !important;
         }
 
         html.dark button.bg-indigo-600:hover,
         html.dark a.bg-indigo-600:hover,
         html.dark .bg-indigo-600:hover {
-            background-color: #82dc12 !important;
-            color: #000000 !important;
+            background-color: #065f46 !important;
+            color: #FFFFFF !important;
         }
 
         html.dark button.bg-indigo-600 svg,
         html.dark a.bg-indigo-600 svg,
         html.dark .bg-indigo-600 svg {
-            color: #000000 !important;
-            stroke: #000000 !important;
+            color: #FFFFFF !important;
+            stroke: #FFFFFF !important;
         }
 
         html.dark button.bg-indigo-600 span,
@@ -610,7 +610,7 @@
         html.dark .bg-indigo-600 span,
         html.dark button.bg-indigo-600 *,
         html.dark a.bg-indigo-600 * {
-            color: #000000 !important;
+            color: #FFFFFF !important;
         }
 
         html:not(.dark) button.bg-indigo-600,
@@ -815,7 +815,7 @@
 @endphp
 
 <body
-    class="font-sans antialiased bg-[#F1F5F1] dark:bg-[#070B14] text-gray-900 dark:text-[#EEEEEE] selection:bg-[#93F514] selection:text-black {{ $isExamPage ? 'exam-mode' : '' }}"
+    class="font-sans antialiased bg-[#F1F5F1] dark:bg-[#070B14] text-gray-900 dark:text-[#EEEEEE] selection:bg-emerald-700 selection:text-white {{ $isExamPage ? 'exam-mode' : '' }}"
     x-data="appLayout('{{ $currentTab }}')"
     x-on:request-switch-tab.window="switchTab($event.detail)">
     <div class="min-h-screen flex bg-[#F1F5F1] dark:bg-[#070B14]">
@@ -968,14 +968,14 @@
                 </div>
             </template>
             <template x-if="type === 'create'">
-                <div class="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/80 flex items-center justify-center text-emerald-600 dark:text-[#93F514] shrink-0 shadow-xs">
+                <div class="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/80 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0 shadow-xs">
                     <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
                     </svg>
                 </div>
             </template>
             <template x-if="type !== 'delete' && type !== 'create'">
-                <div class="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/80 flex items-center justify-center text-emerald-600 dark:text-[#93F514] shrink-0 shadow-xs">
+                <div class="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/80 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0 shadow-xs">
                     <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
                     </svg>
@@ -1067,14 +1067,14 @@
                             {{ __('Tinggalkan Halaman') }}
                         </button>
                         <button type="button" @click="saveAndSwitchTab()" :disabled="isSavingFromModal"
-                                class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-70 disabled:cursor-not-allowed text-white dark:bg-[#93F514] dark:hover:bg-[#82dc12] dark:text-black text-xs font-bold shadow-md shadow-emerald-600/20 dark:shadow-[#93F514]/20 transition active:scale-95 cursor-pointer">
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-70 disabled:cursor-not-allowed text-white dark:bg-emerald-700 dark:hover:bg-emerald-800 dark:text-white text-xs font-bold shadow-md shadow-emerald-600/20 dark:shadow-emerald-950/40 transition active:scale-95 cursor-pointer">
                             <template x-if="!isSavingFromModal">
                                 <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
                                 </svg>
                             </template>
                             <template x-if="isSavingFromModal">
-                                <svg class="w-4 h-4 animate-spin shrink-0 text-white dark:text-black" fill="none" viewBox="0 0 24 24">
+                                <svg class="w-4 h-4 animate-spin shrink-0 text-white" fill="none" viewBox="0 0 24 24">
                                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                                 </svg>
