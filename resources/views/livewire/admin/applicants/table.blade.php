@@ -2059,7 +2059,7 @@
                                                     </span>
                                                 </div>
                                                 <p class="text-[10.5px] text-gray-500 dark:text-slate-400 leading-snug">
-                                                    Normal. Status otomatis <strong>Shortlisted</strong> jika Recruiter sudah setuju teknis.
+                                                    Normal. Status otomatis <strong>Lolos Ujian</strong> jika Recruiter sudah setuju teknis.
                                                 </p>
                                             </button>
 
@@ -2080,7 +2080,7 @@
                                                     </span>
                                                 </div>
                                                 <p class="text-[10.5px] text-gray-500 dark:text-slate-400 leading-snug">
-                                                    Hak Veto. Bypass recruiter & seketika loloskan ke <strong>Shortlisted</strong>.
+                                                    Hak Veto. Bypass recruiter & seketika loloskan ke <strong>Lolos Ujian</strong>.
                                                 </p>
                                             </button>
 
@@ -2101,7 +2101,7 @@
                                                     </span>
                                                 </div>
                                                 <p class="text-[10.5px] text-gray-500 dark:text-slate-400 leading-snug">
-                                                    Tolak kandidat pada tahap ini (status seketika <strong>Rejected</strong>).
+                                                    Tolak kandidat pada tahap ini (status seketika <strong>Ditolak</strong>).
                                                 </p>
                                             </button>
                                         </div>
@@ -2182,7 +2182,7 @@
                                                     </span>
                                                 </div>
                                                 <p class="text-[10.5px] text-gray-500 dark:text-slate-400 leading-snug">
-                                                    Setujui penawaran. Otomatis <strong>Accepted</strong> jika Recruiter sudah setuju kompetensi.
+                                                    Setujui penawaran. Otomatis <strong>Diterima</strong> jika Recruiter sudah setuju kompetensi.
                                                 </p>
                                             </button>
 
@@ -2203,7 +2203,7 @@
                                                     </span>
                                                 </div>
                                                 <p class="text-[10.5px] text-gray-500 dark:text-slate-400 leading-snug">
-                                                    Hak Veto. Bypass recruiter & seketika putuskan <strong>Resmi Diterima (Accepted)</strong>.
+                                                    Hak Veto. Bypass recruiter & seketika putuskan <strong>Diterima</strong>.
                                                 </p>
                                             </button>
 
@@ -2224,7 +2224,7 @@
                                                     </span>
                                                 </div>
                                                 <p class="text-[10.5px] text-gray-500 dark:text-slate-400 leading-snug">
-                                                    Keputusan akhir tolak pelamar (status seketika <strong>Rejected</strong>).
+                                                    Keputusan akhir tolak pelamar (status seketika <strong>Ditolak</strong>).
                                                 </p>
                                             </button>
                                         </div>
@@ -2305,7 +2305,7 @@
                                                     </span>
                                                 </div>
                                                 <p class="text-[10.5px] text-gray-500 dark:text-slate-400 leading-snug">
-                                                    Normal. Status otomatis <strong>Reviewed</strong> jika Recruiter sudah setuju berkas.
+                                                    Normal. Status otomatis <strong>Lolos Berkas</strong> jika Recruiter sudah setuju berkas.
                                                 </p>
                                             </button>
 
@@ -2326,7 +2326,7 @@
                                                     </span>
                                                 </div>
                                                 <p class="text-[10.5px] text-gray-500 dark:text-slate-400 leading-snug">
-                                                    Hak Veto. Bypass recruiter & seketika loloskan ke <strong>Reviewed</strong>.
+                                                    Hak Veto. Bypass recruiter & seketika loloskan ke <strong>Lolos Berkas</strong>.
                                                 </p>
                                             </button>
 
@@ -2347,7 +2347,7 @@
                                                     </span>
                                                 </div>
                                                 <p class="text-[10.5px] text-gray-500 dark:text-slate-400 leading-snug">
-                                                    Tolak kandidat pada tahap ini (status seketika <strong>Rejected</strong>).
+                                                    Tolak kandidat pada tahap ini (status seketika <strong>Ditolak</strong>).
                                                 </p>
                                             </button>
                                         </div>
